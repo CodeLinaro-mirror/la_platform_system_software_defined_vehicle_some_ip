@@ -21,15 +21,12 @@ mod tests {
     use log::{debug, info};
 
     use sdv::mw::SdvComms;
-    use std::sync::Arc;
 
     use sdv::comms::id::ServiceFqin;
     use sdv::comms::ContextRef;
-    use sdv::mw::{Availability, SubscribeOptions};
+    use sdv::mw::{clientlib, Availability, SubscribeOptions};
 
-    use sdv_mw_rs_com_android_sdv_sample_someip_object_sensor_consumer::{
-        subscriber::Variant, ObjectSensorConsumer,
-    };
+    use sdv_mw_rs_com_android_sdv_sample_someip_object_sensor_consumer::SubscriberDescriptors;
     use sdv_someip_integration_test::run_vsomeip_server;
     use someip_messages_catalog::byte_forward::{ObjectSensor, ObjectSensorData, ObjectType};
     const VSOMEIP_SERVER_BINARY: &str = "/vendor/bin/sdv_vsomeip_object_sensor_tester";
@@ -53,17 +50,12 @@ mod tests {
         let context = create_context();
         let sdv_comms = SdvComms { context };
 
-        let mut object_sensor_consumer =
-            ObjectSensorConsumer::new(Arc::new(sdv_comms)).await.expect("Test Client should start");
-        debug!("Client started");
+        let subscriber_descr = SubscriberDescriptors::<ObjectSensor>::OBJECT_SENSOR;
 
-        let mut availability_event_stream = object_sensor_consumer
-            .create_registration_event_stream(
-                Variant::<ObjectSensor>::UNIQUE,
-                &SubscribeOptions::default(),
-            )
-            .await
-            .expect("Availability event stream should be created");
+        let mut availability_event_stream =
+            clientlib::create_registration_event_stream(&sdv_comms, subscriber_descr)
+                .await
+                .expect("Availability event stream should be created");
 
         loop {
             match availability_event_stream.next().await {
@@ -80,17 +72,17 @@ mod tests {
             }
         }
 
-        let mut object_sensor_observer = object_sensor_consumer
-            .create_observer(
-                Variant::<ObjectSensor>::UNIQUE,
-                &SubscribeOptions::builder()
-                    .read_on_subscribe(true)
-                    .min_interval(std::time::Duration::from_secs(1))
-                    .build()
-                    .expect("Subscribe optons should be created"),
-            )
-            .await
-            .expect("Observer must be created");
+        let mut object_sensor_observer = clientlib::create_observer(
+            &sdv_comms,
+            subscriber_descr,
+            &SubscribeOptions::builder()
+                .read_on_subscribe(true)
+                .min_interval(std::time::Duration::from_secs(1))
+                .build()
+                .expect("Subscribe optons should be created"),
+        )
+        .await
+        .expect("Observer must be created");
         debug!("Publisher registered");
 
         let reference_message = create_reference_message();

@@ -24,16 +24,17 @@ mod tests {
     use tokio::time::sleep;
     use tokio::time::Duration;
 
-    use sdv_comms::id::ServiceFqin;
-    use sdv_comms::ContextRef;
+    use sdv::comms::id::ServiceFqin;
+    use sdv::comms::ContextRef;
+    use sdv::mw::SdvComms;
+    use sdv::status::SdvResult;
+
+    use sdv_someip_integration_test::run_vsomeip_server;
 
     use com_android_sdv_sample_someip_test_hello_rpc::Interface as TestHello;
     use sdv_mw_rs_com_android_sdv_sample_someip_sdv_integration_test_server::SdvIntegrationTestServer;
-    use sdv_mw_rs_sdv_comms::SdvComms;
     use someip_messages_catalog::test_hello_rpc::TestHelloRequest;
     use someip_messages_catalog::test_hello_rpc::TestHelloResponse;
-
-    use sdv_someip_integration_test::run_vsomeip_server;
 
     struct TestHelloImpl {}
 
@@ -47,9 +48,9 @@ mod tests {
     impl TestHello for TestHelloImpl {
         async fn SayHello(
             &self,
-            _caller_id: sdv_comms::id::ServiceFqin,
+            _caller_id: ServiceFqin,
             request: &TestHelloRequest,
-        ) -> sdv_status_rs::SdvResult<TestHelloResponse> {
+        ) -> SdvResult<TestHelloResponse> {
             log::info!("Received request to say hello! Request: {}", &request.request);
             let mut response = "SDV Hello ".to_owned();
             response.push_str(&request.request);
@@ -66,11 +67,13 @@ mod tests {
     async fn test_someip_broker_rpc_sdv_server() {
         sdv_log::init_logger("test_someip_broker_rpc_sdv").unwrap();
 
-        let sdv_comms = SdvComms { context: create_context() };
-        let _service =
-            SdvIntegrationTestServer::new(Arc::new(sdv_comms), (Arc::new(TestHelloImpl::new()),))
-                .await
-                .expect("Unable to create integration test server");
+        let sdv_comms = Arc::new(SdvComms { context: create_context() });
+        let _service = SdvIntegrationTestServer::builder()
+            .set_comms(sdv_comms)
+            .set_server_test_hello(Arc::new(TestHelloImpl::new()))
+            .build()
+            .await
+            .expect("Unable to create integration test server");
 
         sleep(Duration::from_secs(TEST_START_WAIT_TIME_IN_SECS)).await;
         let mut client_process = run_vsomeip_server(VSOMEIP_CLIENT_BINARY, VSOMEIP_CONFIG_FILE);

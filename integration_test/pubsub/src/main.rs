@@ -26,13 +26,15 @@ mod tests {
     use tokio::time::timeout;
     use tokio::time::Duration;
 
-    use sdv_comms::id::ServiceFqin;
-    use sdv_comms::ContextRef;
+    use sdv::comms::id::ServiceFqin;
+    use sdv::comms::ContextRef;
+    use sdv::mw::clientlib;
+    use sdv::mw::SdvComms;
+    use sdv::mw::SubscribeOptions;
+    use sdv::status::SdvResult;
     use sdv_mw_rs_com_android_sdv_sample_someip_test_client::{
-        publisher, subscriber, TestClient, UnitType,
+        PublisherDescriptors, SubscriberDescriptors,
     };
-    use sdv_mw_rs_comms::SubscribeOptions;
-    use sdv_mw_rs_sdv_comms::SdvComms;
     use sdv_someip_integration_test::run_vsomeip_server;
     use someip_messages_catalog::counter_load::CounterLoad;
     use someip_messages_catalog::counter_load::Overflow;
@@ -71,7 +73,10 @@ mod tests {
 
     #[tokio::test]
     async fn test_someip_broker_pub_sub() {
-        sdv_log::init_logger("test_someip_broker_pubsub").unwrap();
+        // SdvComms requires a running binder thread.
+        binder::ProcessState::start_thread_pool();
+
+        sdv::log::init_logger("test_someip_broker_pubsub").unwrap();
 
         let mut server = run_vsomeip_server(VSOMEIP_SERVER_BINARY, VSOMEIP_CONFIG_FILE);
 
@@ -95,17 +100,15 @@ mod tests {
 
     async fn run_sdv_client(state: Arc<Mutex<TestState>>) {
         let sdv_comms = SdvComms { context: create_context() };
-        let mut test_client =
-            TestClient::new(Arc::new(sdv_comms)).await.expect("Test Client should start");
         debug!("Client started");
 
         let mut overflow_observer =
-            wait_for_observer(&mut test_client, subscriber::Variant::<Overflow>::OVERFLOW)
+            wait_for_observer(&sdv_comms, SubscriberDescriptors::<Overflow>::OVERFLOW)
                 .await
                 .expect("Unable to create overflow observer");
 
         let mut counter_observer =
-            wait_for_observer(&mut test_client, subscriber::Variant::<CounterLoad>::LOAD)
+            wait_for_observer(&sdv_comms, SubscriberDescriptors::<CounterLoad>::COUNTER_LOAD_LOAD)
                 .await
                 .expect("Unable to create counter load observer");
 
@@ -182,9 +185,12 @@ mod tests {
             }
         });
 
-        let start_publisher = test_client
-            .take_publisher(publisher::Variant::<CounterLoad>::START_COUNTER)
-            .expect("Unable to take START_COUNTER publisher");
+        let start_publisher = clientlib::create_publisher(
+            &sdv_comms,
+            PublisherDescriptors::<CounterLoad>::COUNTER_LOAD_START_COUNTER,
+        )
+        .await
+        .expect("Unable to create start-counter publisher");
 
         start_publisher
             .publish(&CounterLoad {
@@ -212,26 +218,23 @@ mod tests {
     }
 
     // TODO(b/372453493): Avoid manual waiting for publishers
-    async fn wait_for_observer<T: protobuf::Message + subscriber::Metadata + UnitType>(
-        test_client: &mut TestClient,
-        variant: &subscriber::Variant<T>,
-    ) -> sdv_status_rs::SdvResult<
-        std::pin::Pin<
-            Box<dyn futures::stream::Stream<Item = sdv_status_rs::SdvResult<Vec<T>>> + Send>,
-        >,
-    > {
+    async fn wait_for_observer<T: protobuf::Message + std::fmt::Debug>(
+        sdv_comms: &SdvComms,
+        descriptor: &clientlib::SubscriberDescriptor<T>,
+    ) -> SdvResult<std::pin::Pin<Box<dyn futures::stream::Stream<Item = SdvResult<Vec<T>>> + Send>>>
+    {
         let mut counter = 0;
         let counter_end = TEST_START_WAIT_TIME_IN_MILLIS.div_ceil(PUBLISHER_POLL_INTERVAL);
         loop {
-            match test_client
-                .create_observer(
-                    variant,
-                    &SubscribeOptions::builder()
-                        .read_on_subscribe(true)
-                        .min_interval(std::time::Duration::from_secs(1))
-                        .build()?,
-                )
-                .await
+            match clientlib::create_observer(
+                sdv_comms,
+                descriptor,
+                &SubscribeOptions::builder()
+                    .read_on_subscribe(true)
+                    .min_interval(std::time::Duration::from_secs(1))
+                    .build()?,
+            )
+            .await
             {
                 Ok(observer) => {
                     return Ok(observer);

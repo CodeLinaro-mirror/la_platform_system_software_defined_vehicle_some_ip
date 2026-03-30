@@ -17,29 +17,32 @@
 mod tests {
     use std::sync::Arc;
 
-    use sdv_mw_rs_comms::UnitName;
-    use tokio::time::sleep;
-    use tokio::time::Duration;
+    use futures::StreamExt;
+    use log::info;
 
-    use sdv_comms::id::ServiceFqin;
-    use sdv_comms::ContextRef;
-    use sdv_mw_rs_comms::ClientOptions;
-    use sdv_mw_rs_comms::RpcClient;
-    use sdv_mw_rs_sdv_comms::SdvComms;
+    use sdv::comms::id::ServiceFqin;
+    use sdv::comms::ContextRef;
+    use sdv::mw::clientlib;
+    use sdv::mw::Availability;
+    use sdv::mw::ClientOptions;
+    use sdv::mw::SdvComms;
 
     use com_android_sdv_someip_hey_interface_rpc::Client;
-    use sdv_mw_rs_com_android_sdv_sample_someip_hey_service_client::HeyServiceClient;
+    use sdv_mw_rs_com_android_sdv_sample_someip_hey_service_client::ClientDescriptors;
     use sdv_someip_integration_test::run_vsomeip_server;
     use someip_messages_catalog::hey_rpc::HeyMessageRequest;
 
     const VSOMEIP_SERVER_BINARY: &str = "/vendor/bin/sdv_vsomeip_hey_tester";
     const VSOMEIP_CONFIG_FILE: &str = "/vendor/etc/vsomeip/hey_tester.json";
 
-    const SERVER_START_WAIT_TIME: u64 = 3000;
-    const SERVER_POLL_INTERVAL: u64 = 200;
-
     #[tokio::test]
     async fn test_someip_broker_rpc() {
+        // We need to init Binder for the event registration stream
+        // as Binder is used internally by SDV Service Discovery.
+        // Events are not emitted unless `binder::ProcessState::start_thread_pool()`
+        // is called beforehand.
+        binder::ProcessState::start_thread_pool();
+
         sdv_log::init_logger("test_someip_broker_rpc").unwrap();
         let mut server = run_vsomeip_server(VSOMEIP_SERVER_BINARY, VSOMEIP_CONFIG_FILE);
         run_sdv_rpc_client().await;
@@ -48,48 +51,40 @@ mod tests {
     }
 
     async fn run_sdv_rpc_client() {
-        let sdv_comms = SdvComms { context: create_context() };
+        let sdv_comms = Arc::new(SdvComms { context: create_context() });
+        let descriptor = ClientDescriptors::<Client>::HEY_INTERFACE;
 
-        let service = HeyServiceClient::new(Arc::new(sdv_comms))
-            .await
-            .expect("Hey Service Client should be created");
+        info!("Waiting for hey-interface to be available...");
+        let Ok(mut event_stream) =
+            clientlib::create_server_registration_event_stream(sdv_comms.as_ref(), descriptor)
+                .await
+        else {
+            panic!("Failed to create registration event stream for hey-interface");
+        };
+
+        while let Some(event) = event_stream.next().await {
+            if event == Availability::Available {
+                info!("hey-interface is available.");
+                break;
+            }
+        }
+
+        info!("Creating client for hey-interface");
+        let client = clientlib::create_rpc_client(
+            sdv_comms.as_ref(),
+            descriptor,
+            ClientOptions::builder().timeout_in_sec(3).build().expect("invalid ClientOptions"),
+        )
+        .await
+        .expect("Hey Service Client should be created");
+
         let request1 =
             HeyMessageRequest { request: "SDV Application".to_string(), ..Default::default() };
         let request2 = HeyMessageRequest {
             request: "another SDV application".to_string(),
             ..Default::default()
         };
-        // TODO(b/372453493): Avoid manual waiting for server
-        let client: Client = {
-            let mut counter = 0;
-            let counter_end = SERVER_START_WAIT_TIME.div_ceil(SERVER_POLL_INTERVAL);
-            loop {
-                match service
-                    .create_rpc_client(
-                        UnitName::builder()
-                            .package_name("com.android.sdv.someip")
-                            .bundle_name("SomeIpBroker")
-                            .service_unit_name(Client::DEFAULT_UNIT_NAME)
-                            .build()
-                            .unwrap(),
-                        ClientOptions::builder()
-                            .timeout_in_sec(3)
-                            .build()
-                            .expect("invalid ClientOptions"),
-                    )
-                    .await
-                {
-                    Ok(rpc_client) => break rpc_client,
-                    Err(_) => {
-                        sleep(Duration::from_millis(SERVER_POLL_INTERVAL)).await;
-                        counter += 1;
-                        if counter >= counter_end {
-                            panic!("Timed out waiting for RPC server")
-                        }
-                    }
-                }
-            }
-        };
+
         let response1 = client.SayHello(&request1).await;
         let response2 = client.SayHello(&request2).await;
 

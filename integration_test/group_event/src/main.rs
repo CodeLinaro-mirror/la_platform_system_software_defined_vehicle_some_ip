@@ -15,27 +15,25 @@
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
     use futures::StreamExt;
 
-    use log::{debug, error};
+    use log::error;
 
     use tokio::time::timeout;
     use tokio::time::Duration;
 
-    use sdv_comms::id::ServiceFqin;
-    use sdv_comms::ContextRef;
-    use sdv_mw_rs_comms::SubscribeOptions;
-    use sdv_mw_rs_sdv_comms::SdvComms;
+    use sdv::comms::id::ServiceFqin;
+    use sdv::comms::ContextRef;
+    use sdv::mw::clientlib;
+    use sdv::mw::SdvComms;
+    use sdv::mw::SubscribeOptions;
+    use sdv::status::SdvResult;
 
     use sdv_someip_integration_test::run_vsomeip_server;
     use someip_messages_catalog::first_part::FirstPart;
     use someip_messages_catalog::second_part::SecondPart;
 
-    use sdv_mw_rs_com_android_sdv_sample_someip_someip_group_event_consumer::{
-        subscriber, SomeipGroupEventConsumer, UnitType,
-    };
+    use sdv_mw_rs_com_android_sdv_sample_someip_someip_group_event_consumer::SubscriberDescriptors;
 
     // Additional 3s of time to account for polling interval and infrastructure issues.
     const TIMEOUT: u32 = 4000;
@@ -46,6 +44,9 @@ mod tests {
 
     #[tokio::test]
     async fn test_someip_broker_group_event() {
+        // SdvComms requires a running binder thread.
+        binder::ProcessState::start_thread_pool();
+
         sdv_log::init_logger("test_someip_broker_group_event").unwrap();
 
         let mut server = run_vsomeip_server(VSOMEIP_SERVER_BINARY, VSOMEIP_CONFIG_FILE);
@@ -58,20 +59,17 @@ mod tests {
 
     async fn run_sdv_client() {
         let sdv_comms = SdvComms { context: create_context() };
-        let mut test_client = SomeipGroupEventConsumer::new(Arc::new(sdv_comms))
+        log::debug!("Client started");
+
+        let first_part = SubscriberDescriptors::<FirstPart>::FIRST_PART;
+        let mut first_part_observer = wait_for_observer(&sdv_comms, first_part)
             .await
-            .expect("Test Client should start");
-        debug!("Client started");
+            .expect("Unable to create first part observer");
 
-        let mut first_part_observer =
-            wait_for_observer(&mut test_client, subscriber::Variant::<FirstPart>::UNIQUE)
-                .await
-                .expect("Unable to create first part observer");
-
-        let mut second_part_observer =
-            wait_for_observer(&mut test_client, subscriber::Variant::<SecondPart>::UNIQUE)
-                .await
-                .expect("Unable to create second part observer");
+        let second_part = SubscriberDescriptors::<SecondPart>::SECOND_PART;
+        let mut second_part_observer = wait_for_observer(&sdv_comms, second_part)
+            .await
+            .expect("Unable to create second part observer");
 
         let first_part_handle = tokio::spawn(async move {
             match first_part_observer.next().await {
@@ -130,26 +128,23 @@ mod tests {
         assert!(first_part_match && second_part_match);
     }
 
-    async fn wait_for_observer<T: protobuf::Message + subscriber::Metadata + UnitType>(
-        test_client: &mut SomeipGroupEventConsumer,
-        variant: &subscriber::Variant<T>,
-    ) -> sdv_status_rs::SdvResult<
-        std::pin::Pin<
-            Box<dyn futures::stream::Stream<Item = sdv_status_rs::SdvResult<Vec<T>>> + Send>,
-        >,
-    > {
+    async fn wait_for_observer<T: protobuf::Message + std::fmt::Debug>(
+        comms: &SdvComms,
+        descr: &clientlib::SubscriberDescriptor<T>,
+    ) -> SdvResult<std::pin::Pin<Box<dyn futures::stream::Stream<Item = SdvResult<Vec<T>>> + Send>>>
+    {
         let mut counter = 0;
         let counter_end = PUBLISHER_WAIT_TIME / PUBLISHER_POLL_INTERVAL;
         loop {
-            match test_client
-                .create_observer(
-                    variant,
-                    &SubscribeOptions::builder()
-                        .read_on_subscribe(true)
-                        .min_interval(std::time::Duration::from_secs(1))
-                        .build()?,
-                )
-                .await
+            match clientlib::create_observer(
+                comms,
+                descr,
+                &SubscribeOptions::builder()
+                    .read_on_subscribe(true)
+                    .min_interval(std::time::Duration::from_secs(1))
+                    .build()?,
+            )
+            .await
             {
                 Ok(observer) => {
                     return Ok(observer);

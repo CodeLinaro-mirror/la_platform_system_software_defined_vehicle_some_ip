@@ -15,8 +15,6 @@
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
     use futures::StreamExt;
     use googletest::matcher::Matcher;
     use googletest::matchers::near;
@@ -26,19 +24,18 @@ mod tests {
     use tokio::time::timeout;
     use tokio::time::Duration;
 
+    use sdv::comms::id::ServiceFqin;
+    use sdv::comms::ContextRef;
+    use sdv::mw::clientlib;
     use sdv::mw::SdvComms;
     use sdv::mw::SubscribeOptions;
     use sdv::status::SdvResult;
-    use sdv_comms::id::ServiceFqin;
-    use sdv_comms::ContextRef;
 
     use sdv_someip_integration_test::run_vsomeip_server;
 
     use someip_messages_catalog::side_mirror::SideMirrorPosition;
 
-    use sdv_mw_rs_com_android_sdv_sample_someip_side_mirror_test_client::{
-        subscriber, SideMirrorTestClient, UnitType,
-    };
+    use sdv_mw_rs_com_android_sdv_sample_someip_side_mirror_test_client::SubscriberDescriptors;
 
     const TEST_TIMEOUT_IN_MS: u32 = 3000;
 
@@ -50,6 +47,9 @@ mod tests {
 
     #[tokio::test]
     async fn test_someip_broker_multi_instance() {
+        // SdvComms requires a running binder thread.
+        binder::ProcessState::start_thread_pool();
+
         sdv_log::init_logger("test_someip_broker_multi_instance").unwrap();
 
         let mut server = run_vsomeip_server(VSOMEIP_SERVER_BINARY, VSOMEIP_CONFIG_FILE);
@@ -67,19 +67,21 @@ mod tests {
 
     async fn run_sdv_client() {
         let sdv_comms = SdvComms { context: create_context() };
-        let mut test_client =
-            SideMirrorTestClient::new(Arc::new(sdv_comms)).await.expect("Test Client should start");
         debug!("Client started");
 
-        let mut left_side_mirror_observer =
-            wait_for_observer(&mut test_client, subscriber::Variant::<SideMirrorPosition>::LEFT)
-                .await
-                .expect("Unable to create left side mirror observer");
+        let mut left_side_mirror_observer = wait_for_observer(
+            &sdv_comms,
+            SubscriberDescriptors::<SideMirrorPosition>::SIDE_MIRROR_POSITION_LEFT,
+        )
+        .await
+        .expect("Unable to create left side mirror observer");
 
-        let mut right_side_mirror_observer =
-            wait_for_observer(&mut test_client, subscriber::Variant::<SideMirrorPosition>::RIGHT)
-                .await
-                .expect("Unable to create right side mirror observer");
+        let mut right_side_mirror_observer = wait_for_observer(
+            &sdv_comms,
+            SubscriberDescriptors::<SideMirrorPosition>::SIDE_MIRROR_POSITION_RIGHT,
+        )
+        .await
+        .expect("Unable to create right side mirror observer");
 
         let left_side_mirror_handle = tokio::spawn(async move {
             match left_side_mirror_observer.next().await {
@@ -154,23 +156,23 @@ mod tests {
         assert!(left_side_mirror_match && right_side_mirror_match,);
     }
 
-    async fn wait_for_observer<T: protobuf::Message + subscriber::Metadata + UnitType>(
-        test_client: &mut SideMirrorTestClient,
-        variant: &subscriber::Variant<T>,
+    async fn wait_for_observer<T: protobuf::Message + std::fmt::Debug>(
+        comms: &SdvComms,
+        descr: &clientlib::SubscriberDescriptor<T>,
     ) -> SdvResult<std::pin::Pin<Box<dyn futures::stream::Stream<Item = SdvResult<Vec<T>>> + Send>>>
     {
         let mut counter = 0;
         let counter_end = PUBLISHER_WAIT_TIME / PUBLISHER_POLL_INTERVAL;
         loop {
-            match test_client
-                .create_observer(
-                    variant,
-                    &SubscribeOptions::builder()
-                        .read_on_subscribe(true)
-                        .min_interval(std::time::Duration::from_secs(1))
-                        .build()?,
-                )
-                .await
+            match clientlib::create_observer(
+                comms,
+                descr,
+                &SubscribeOptions::builder()
+                    .read_on_subscribe(true)
+                    .min_interval(std::time::Duration::from_secs(1))
+                    .build()?,
+            )
+            .await
             {
                 Ok(observer) => {
                     return Ok(observer);
