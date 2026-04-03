@@ -25,6 +25,7 @@ rust_defaults {
     ],
     rustlibs: [
         "libanyhow",
+        "libheck",
         "libmockall",
         "libvsidl_v1_proto_rs",
         // Helper library that contains init_logger(), which redirects
@@ -111,7 +112,7 @@ rust_test {
         "general-tests",
     ],
     require_root: true,
-    test_config_template: ":sdv_authz_enforcement_flag_enabled_config_template",
+    test_config_template: ":sdv_authz_enforcement_flag_permissions_only_config_template",
 }
 
 prebuilt_etc {
