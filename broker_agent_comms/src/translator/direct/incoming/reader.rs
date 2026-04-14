@@ -173,7 +173,7 @@ impl<'input_lt, B: ByteOrder> SomeIpReader<'input_lt, B> {
 impl<'input_lt, B: ByteOrder> ISomeIpReader<'input_lt> for SomeIpReader<'input_lt, B> {
     fn available_for_unchecked_reads(&mut self, num_bytes: usize) -> anyhow::Result<()> {
         if num_bytes > (self.input.len() - self.index) {
-            bail!("Attempted to read past end of input")
+            bail!("Attempted to read past end of input! Input length = {}, current index = {}, attempted to read {} bytes", self.input.len(), self.index, num_bytes)
         } else {
             Ok(())
         }
@@ -472,7 +472,7 @@ mod tests {
         let mut reader = SomeIpReader::<BigEndian>::new(&[1, 2]);
         let result = reader.read_u32();
         assert!(result.is_err());
-        assert_eq!(result.unwrap_err().to_string(), "Attempted to read past end of input");
+        assert_eq!(result.unwrap_err().to_string(), "Attempted to read past end of input! Input length = 2, current index = 0, attempted to read 4 bytes");
     }
 
     #[test]
@@ -645,7 +645,7 @@ mod tests {
         let mut reader = SomeIpReader::<BigEndian>::new(&buf);
         let result = reader.read_bytes_array(4);
         assert!(result.is_err());
-        assert_eq!(result.unwrap_err().to_string(), "Attempted to read past end of input");
+        assert_eq!(result.unwrap_err().to_string(), "Attempted to read past end of input! Input length = 3, current index = 0, attempted to read 4 bytes");
     }
 
     #[test]

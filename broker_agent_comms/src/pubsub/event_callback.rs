@@ -148,7 +148,7 @@ impl EventNotificationCallback {
                         .unwrap_or_default();
                     }
                     Err(e) => {
-                        error!("Error translating SOME/IP message for simple event {someip_event:?} into {}: {e:?}", simple_publisher_info.get_unit_type());
+                        error!("Error translating SOME/IP message for simple event {someip_event:?} into {}: {e:#?}", simple_publisher_info.get_unit_type());
                     }
                 }
             }
@@ -171,7 +171,7 @@ impl EventNotificationCallback {
                         .unwrap_or_default();
                     }
                     Err(e) => {
-                        error!("Error deserializing SOME/IP message for group event {someip_event:?} - {e:?}");
+                        error!("Error deserializing SOME/IP message for group event {someip_event:?} - {e:#?}");
                     }
                 }
             }

@@ -13,6 +13,7 @@
 // limitations under the License.
 
 use anyhow::bail;
+use anyhow::Context;
 use protobuf::rt::WireType;
 use sdv_wire_format::reflection::codec::api::protobuf::IProtobufWriter;
 use someip_config::serde_config::ffi::LenFieldSize;
@@ -123,7 +124,9 @@ impl StructTypeMetadata {
         };
         let initial_read_bytes = someip_reader.num_read_bytes();
         for field in &self.fields {
-            field.translate_data(someip_reader, protobuf_writer)?;
+            field.translate_data(someip_reader, protobuf_writer).with_context(|| {
+                format!("Error translating field number {}", field.protobuf_field_number)
+            })?;
         }
         if let Some(size) = optional_size {
             let read_bytes = someip_reader.num_read_bytes() - initial_read_bytes;

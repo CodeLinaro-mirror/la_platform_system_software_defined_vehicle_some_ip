@@ -174,7 +174,7 @@ impl SomeIpDescriptorStore {
                         }
                         Err(e) => {
                             log::error!(
-                                "Unable to build translation metadata for method {id:?} - {e:?}"
+                                "Unable to build translation metadata for method {id:?} - {e:#?}"
                             );
                         }
                     }
@@ -230,7 +230,7 @@ impl SomeIpDescriptorStore {
         descriptor_store: &mut SomeIpDescriptorStore,
     ) {
         for rpc_method in rpc_info.rpc_method_infos.iter() {
-            let Some(rpc_descriptor) = Self::fetch_rpc_descriptor(
+            let Ok(rpc_descriptor) = Self::fetch_rpc_descriptor(
                 rpc_by_unit_type,
                 config_provider,
                 broker_fqin,
@@ -238,11 +238,13 @@ impl SomeIpDescriptorStore {
                 rpc_method.sdv_method_name.clone(),
             )
             .await
-            else {
+            .inspect_err(|e| {
                 log::error!(
-                    "Unable to build fetch rpc descriptor for unit type {}",
-                    rpc_info.broker_service_unit.unit_type
+                    "Unable to fetch rpc descriptor for unit type {} and method name {} - {e:#?}",
+                    rpc_info.broker_service_unit.unit_type,
+                    rpc_method.sdv_method_name
                 );
+            }) else {
                 continue;
             };
 
@@ -271,7 +273,7 @@ impl SomeIpDescriptorStore {
                     descriptor_store.someip_rpc_metadata.insert(id, metadata);
                 }
                 Err(e) => {
-                    log::error!("Unable to build translation metadata for method {id:?} - {e:?}");
+                    log::error!("Unable to build translation metadata for method {id:?} - {e:#?}");
                 }
             }
         }
@@ -288,18 +290,19 @@ impl SomeIpDescriptorStore {
     ) {
         match &event.event_mapping_type {
             SomeIpEventMappingType::SIMPLE(broker_service_unit) => {
-                let Some(publication_descriptor) = Self::fetch_descriptor(
+                let Ok(publication_descriptor) = Self::fetch_descriptor(
                     publication_by_unit_type,
                     config_provider,
                     broker_fqin,
                     &broker_service_unit.unit_type,
                 )
                 .await
-                else {
+                .inspect_err(|e| {
                     log::error!(
-                        "Unable to build fetch publication descriptor for unit type {}",
+                        "Unable to fetch publication descriptor for unit type {} - {e:#?}",
                         broker_service_unit.unit_type
                     );
+                }) else {
                     return;
                 };
                 let id = SomeIpDescriptorId::new_event_id(
@@ -324,30 +327,36 @@ impl SomeIpDescriptorStore {
                         },
                     );
                 } else {
-                    let Ok(publication_metadata) = SomeIpPublicationMetadata::builder()
+                    match SomeIpPublicationMetadata::builder()
                         .build_publication_metadata(&publication_descriptor, type_mapping)
-                    else {
-                        log::error!("Unable to build translation metadata for event {id:?}");
-                        return;
-                    };
-                    descriptor_store.someip_metadata.insert(id, publication_metadata);
+                    {
+                        Ok(publication_metadata) => {
+                            descriptor_store.someip_metadata.insert(id, publication_metadata);
+                        }
+                        Err(e) => {
+                            log::error!(
+                                "Unable to build translation metadata for event {id:?} - {e:#?}",
+                            );
+                        }
+                    }
                 }
             }
             SomeIpEventMappingType::GROUP(event_definition, service_unit_infos) => {
                 let mut group_part_publication_descriptors_with_arc = Vec::new();
                 for (broker_service_unit, field_name_mapping) in service_unit_infos.iter() {
-                    let Some(publication_descriptor) = Self::fetch_descriptor(
+                    let Ok(publication_descriptor) = Self::fetch_descriptor(
                         publication_by_unit_type,
                         config_provider,
                         broker_fqin,
                         &broker_service_unit.unit_type,
                     )
                     .await
-                    else {
+                    .inspect_err(|e| {
                         log::error!(
-                            "Unable to build fetch publication descriptor for unit type {}",
+                            "Unable to fetch publication descriptor for unit type {} - {e:#?}",
                             broker_service_unit.unit_type
                         );
+                    }) else {
                         continue;
                     };
 
@@ -367,18 +376,21 @@ impl SomeIpDescriptorStore {
                     someip_service.version.major as u8,
                     event.event_id,
                 );
-                let Ok(group_publication_metadata) = SomeIpGroupPublicationMetadata::builder()
-                    .build_group_publication_metadata(
-                        event_definition,
-                        &group_part_publication_descriptors,
-                    )
-                else {
-                    log::error!(
-                        "Unable to build group publication metadata for event {event_id:?}"
-                    );
-                    return;
-                };
-                descriptor_store.someip_group_metadata.insert(event_id, group_publication_metadata);
+                match SomeIpGroupPublicationMetadata::builder().build_group_publication_metadata(
+                    event_definition,
+                    &group_part_publication_descriptors,
+                ) {
+                    Ok(group_publication_metadata) => {
+                        descriptor_store
+                            .someip_group_metadata
+                            .insert(event_id, group_publication_metadata);
+                    }
+                    Err(e) => {
+                        log::error!(
+                                "Unable to build group publication metadata for event {event_id:?} - {e:#?}"
+                            );
+                    }
+                }
             }
         }
     }
@@ -418,22 +430,18 @@ impl SomeIpDescriptorStore {
         broker_fqin: &ServiceFqin,
         unit_type: &UnitType,
         method_name: String,
-    ) -> Option<Arc<RpcMethodDescriptor>> {
+    ) -> sdv_status_rs::SdvResult<Arc<RpcMethodDescriptor>> {
         match rpc_by_unit_type.get(&(unit_type.clone(), method_name.clone())) {
-            Some(rpc_descriptor) => Some(rpc_descriptor.clone()),
-            None => {
-                if let Ok(descriptor) = config_provider
-                    .get_rpc_method_descriptor(broker_fqin, unit_type, &method_name)
-                    .await
-                {
+            Some(rpc_descriptor) => Ok(rpc_descriptor.clone()),
+            None => config_provider
+                .get_rpc_method_descriptor(broker_fqin, unit_type, &method_name)
+                .await
+                .map(|descriptor| {
                     let value = Arc::new(descriptor);
                     rpc_by_unit_type
                         .insert((unit_type.clone(), method_name.clone()), value.clone());
-                    Some(value)
-                } else {
-                    None
-                }
-            }
+                    value
+                }),
         }
     }
 
@@ -442,20 +450,16 @@ impl SomeIpDescriptorStore {
         config_provider: &dyn VsidlConfigProvider,
         broker_fqin: &ServiceFqin,
         unit_type: &UnitType,
-    ) -> Option<Arc<PublicationDescriptor>> {
+    ) -> sdv_status_rs::SdvResult<Arc<PublicationDescriptor>> {
         match publication_by_unit_type.get(unit_type) {
-            Some(publication_descriptor) => Some(publication_descriptor.clone()),
-            None => {
-                if let Ok(descriptor) =
-                    config_provider.get_publication_descriptor(broker_fqin, unit_type).await
-                {
+            Some(publication_descriptor) => Ok(publication_descriptor.clone()),
+            None => config_provider.get_publication_descriptor(broker_fqin, unit_type).await.map(
+                |descriptor| {
                     let value = Arc::new(descriptor);
                     publication_by_unit_type.insert(unit_type.clone(), value.clone());
-                    Some(value)
-                } else {
-                    None
-                }
-            }
+                    value
+                },
+            ),
         }
     }
 }

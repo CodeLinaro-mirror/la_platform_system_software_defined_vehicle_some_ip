@@ -13,6 +13,7 @@
 // limitations under the License.
 
 use anyhow::bail;
+use anyhow::Context;
 use protobuf::reflect::{FieldDescriptor, RuntimeFieldType, RuntimeType};
 use protobuf::{descriptor::field_descriptor_proto::Type, reflect::MessageDescriptor};
 use sdv_config_provider::vsidl_provider_api::PublicationDescriptor;
@@ -145,14 +146,19 @@ impl SomeIpMetadataBuilder {
             && someip_struct_type_definition.length_field_size != LenFieldSize::FourBytes
         {
             bail!(
-                "Invalid length field size for struct size type: {:?}",
-                someip_struct_type_definition.length_field_size
+                "Invalid length field size for struct size type: {:?}, proto message name: \"{}\"",
+                someip_struct_type_definition.length_field_size,
+                message_descriptor.full_name()
             )
         }
 
         for field in &someip_struct_type_definition.fields {
             let Some(field_descriptor) = message_descriptor.field_by_name(&field.field_name) else {
-                bail!("Could not find protobuf field with name {}", field.field_name)
+                bail!(
+                    "Could not find protobuf field with name \"{}\" in proto message \"{}\"",
+                    field.field_name,
+                    message_descriptor.full_name()
+                )
             };
             let field_number = field_descriptor.number() as u32;
             let is_repeated = field_descriptor.is_repeated();
@@ -160,12 +166,20 @@ impl SomeIpMetadataBuilder {
             match field.field_type {
                 SomeIpMessageTypeDefinition::PRIMITIVE(primitive_type_def) => {
                     if is_repeated {
-                        bail!("Cannot map a SOME/IP primitive type to a repeated field")
+                        bail!("Cannot map a SOME/IP primitive type to a repeated field. Field name: \"{}\", proto message name: {}", field.field_name, message_descriptor.full_name())
                     }
                     let primitive_type_metadata = Self::build_primitive_type_metadata(
                         primitive_type_def,
                         protobuf_field_type,
-                    )?;
+                    )
+                    .with_context(|| {
+                        format!(
+                            "Error parsing field with name: \"{}\", in proto message: \"{}\"",
+                            field.field_name,
+                            message_descriptor.full_name()
+                        )
+                    })?;
+
                     let field_metadata = FieldMetadata::new(
                         field_number,
                         FieldTypeMetadata::Primitive(primitive_type_metadata),
@@ -174,10 +188,18 @@ impl SomeIpMetadataBuilder {
                 }
                 SomeIpMessageTypeDefinition::STRING(ref string_type_def) => {
                     if is_repeated {
-                        bail!("Cannot map a SOME/IP string type to a repeated field")
+                        bail!("Cannot map a SOME/IP string type to a repeated field. Field name: \"{}\", proto message name: \"{}\"", field.field_name, message_descriptor.full_name())
                     }
                     let string_type_metadata =
-                        Self::build_string_type_metadata(string_type_def, protobuf_field_type)?;
+                        Self::build_string_type_metadata(string_type_def, protobuf_field_type)
+                            .with_context(|| {
+                                format!(
+                            "Error parsing field with name: \"{}\", in proto message: \"{}\"",
+                            field.field_name,
+                            message_descriptor.full_name()
+                        )
+                            })?;
+
                     let field_metadata = FieldMetadata::new(
                         field_number,
                         FieldTypeMetadata::String(string_type_metadata),
@@ -190,7 +212,15 @@ impl SomeIpMetadataBuilder {
                         protobuf_field_type,
                         &field_descriptor,
                         is_repeated,
-                    )?;
+                    )
+                    .with_context(|| {
+                        format!(
+                            "Error parsing field with name: \"{}\", in proto message: \"{}\"",
+                            field.field_name,
+                            message_descriptor.full_name()
+                        )
+                    })?;
+
                     let field_metadata = FieldMetadata::new(
                         field_number,
                         FieldTypeMetadata::Array(array_type_metadata),
@@ -199,15 +229,23 @@ impl SomeIpMetadataBuilder {
                 }
                 SomeIpMessageTypeDefinition::STRUCT(ref struct_type_def) => {
                     if is_repeated {
-                        bail!("Cannot map a SOME/IP struct type to a repeated field")
+                        bail!("Cannot map a SOME/IP struct type to a repeated field. Field name: \"{}\", proto message name: \"{}\"", field.field_name, message_descriptor.full_name())
                     }
                     let RuntimeType::Message(message_descriptor) =
                         field_descriptor.singular_runtime_type()
                     else {
-                        bail!("SOME/IP structs can only map to protobuf messages")
+                        bail!("SOME/IP structs can only map to protobuf messages. Field name: \"{}\", proto message name: \"{}\"", field.field_name, message_descriptor.full_name())
                     };
                     let struct_field_type =
-                        Self::build_struct_type_metadata(&message_descriptor, struct_type_def)?;
+                        Self::build_struct_type_metadata(&message_descriptor, struct_type_def)
+                            .with_context(|| {
+                                format!(
+                            "Error parsing field with name: \"{}\", in proto message: \"{}\"",
+                            field.field_name,
+                            message_descriptor.full_name()
+                        )
+                            })?;
+
                     let field_metadata = FieldMetadata::new(
                         field_number,
                         FieldTypeMetadata::Struct(struct_field_type),
@@ -860,7 +898,7 @@ mod tests {
         assert!(result.is_err());
         assert_eq!(
             result.unwrap_err().to_string(),
-            "Could not find protobuf field with name non_existent_field"
+            "Could not find protobuf field with name \"non_existent_field\" in proto message \"test.Complex\""
         );
     }
 
