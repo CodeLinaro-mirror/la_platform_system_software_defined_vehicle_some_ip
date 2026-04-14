@@ -496,7 +496,7 @@ mod tests {
     }
 
     macro_rules! test_primitive_read {
-        ($test_name:ident, $read_method:ident, $write_method:ident, $ty:ty, $value:expr) => {
+        ($test_name:ident, $read_method:ident, $write_method:ident, $ty:ty, $value:expr_2021) => {
             #[test]
             fn $test_name() {
                 const SIZE: usize = std::mem::size_of::<$ty>();
