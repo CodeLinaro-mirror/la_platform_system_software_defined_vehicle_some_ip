@@ -60,7 +60,7 @@ rust_defaults {
         "libsdv_comms_bindgen",
         "libfutures_executor",
         "libbytemuck",
-        "libsdv_dump",
+        "libsdv_debug_utils",
         "libnum_cpus",
         "liblazy_static",
         "libsdv_wire_format",

@@ -34,7 +34,7 @@ use anyhow::bail;
 use sdv_comms::id::ServiceFqin;
 use sdv_comms::sd::UnitType;
 use sdv_config_provider::{vsidl_provider, vsidl_provider_api::VsidlConfigProvider};
-use sdv_dump::DumpBinderConnection;
+use sdv_debug_utils::DebugBinderConnection;
 use someip_config::broker_params::SdMinorVersionMode;
 use someip_config::serde_config::ffi::{Endianness, SomeIpConfig};
 use tokio::runtime::Builder;
@@ -103,7 +103,7 @@ async fn run_broker_agent() -> anyhow::Result<()> {
     })?;
     let broker_mapping = mapping_parser.parse_mappings(mappings);
 
-    let dm = DumpBinderConnection::initialize(DUMP_REPORT_TITLE, BINDER_TAG);
+    let dm = DebugBinderConnection::initialize(DUMP_REPORT_TITLE, BINDER_TAG);
     dm.set_self_fqin(broker_fqin.to_string());
     let benchmark_dumpsys =
         Arc::new(BenchmarkDumpsys::<UnitType>::new(SOMEIP_REPORT_WINDOW_DELTA_T));
