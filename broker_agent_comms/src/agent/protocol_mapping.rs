@@ -113,13 +113,8 @@ pub(crate) struct SdvServiceUnitMapping {
 /// inside SdvServiceUnitMapping
 #[derive(PartialEq, Hash, Eq, Clone, Debug)]
 pub(crate) enum SdvIdentifier {
-    ServiceUnitInfo {
-        service_unit_id: SdvServiceUnitId,
-    },
-    #[allow(dead_code)]
-    SoaInfo {
-        soa_identifier: String,
-    },
+    ServiceUnitInfo { service_unit_id: SdvServiceUnitId },
+    SoaInfo { soa_identifier: String },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -203,6 +198,12 @@ pub(crate) struct SdvServiceUnitId {
     pub service_unit_name: String,
 }
 
+#[derive(PartialEq, Clone, Debug)]
+pub(crate) struct Metadata {
+    pub topic_name: String,
+    pub capacity: u32,
+}
+
 // Represents a specific service unit within the SDV communication framework
 // that is being exposed by the SOME/IP broker. (SOME/IP -> [broker] -> SDV )
 // This struct contains the necessary information to register or interact with
@@ -210,9 +211,9 @@ pub(crate) struct SdvServiceUnitId {
 #[derive(PartialEq, Clone, Debug)]
 pub(crate) struct BrokerServiceUnit {
     // service_unit_name is set to service_unit value in case of legacy
-    // service_unit_name is set to topic for import of PubSub
     // service_unit_name is set to channel for import of RPC
     pub service_unit_name: String,
+    pub pub_metadata: Option<Metadata>,
     pub unit_type: UnitType,
 }
 
