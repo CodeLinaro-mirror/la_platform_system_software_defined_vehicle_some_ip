@@ -22,13 +22,13 @@ mod tests {
 
     use sdv::mw::SdvComms;
 
-    use sdv::comms::id::ServiceFqin;
     use sdv::comms::ContextRef;
-    use sdv::mw::{clientlib, Availability, SubscribeOptions};
+    use sdv::comms::id::ServiceFqin;
+    use sdv::mw::{Availability, SubscribeOptions, clientlib};
 
     use sdv_mw_rs_com_android_sdv_sample_someip_object_sensor_consumer::SubscriberDescriptors;
     use sdv_someip_integration_test::run_vsomeip_server;
-    use someip_messages_catalog::byte_forward::{ObjectSensor, ObjectSensorData, ObjectType};
+    use someip_test_catalog::byte_forward::{ObjectSensor, ObjectSensorData, ObjectType};
     const VSOMEIP_SERVER_BINARY: &str = "/vendor/bin/sdv_vsomeip_object_sensor_tester";
     const VSOMEIP_CONFIG_FILE: &str = "/vendor/etc/vsomeip/object_sensor.json";
 

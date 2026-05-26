@@ -20,17 +20,17 @@ mod tests {
     use futures::StreamExt;
     use log::info;
 
-    use sdv::comms::id::ServiceFqin;
     use sdv::comms::ContextRef;
-    use sdv::mw::clientlib;
+    use sdv::comms::id::ServiceFqin;
     use sdv::mw::Availability;
     use sdv::mw::ClientOptions;
     use sdv::mw::SdvComms;
+    use sdv::mw::clientlib;
 
     use com_android_sdv_someip_hey_interface_rpc::Client;
     use sdv_mw_rs_com_android_sdv_sample_someip_hey_service_client::ClientDescriptors;
     use sdv_someip_integration_test::run_vsomeip_server;
-    use someip_messages_catalog::hey_rpc::HeyMessageRequest;
+    use someip_test_catalog::hey_rpc::HeyMessageRequest;
 
     const VSOMEIP_SERVER_BINARY: &str = "/vendor/bin/sdv_vsomeip_hey_tester";
     const VSOMEIP_CONFIG_FILE: &str = "/vendor/etc/vsomeip/hey_tester.json";

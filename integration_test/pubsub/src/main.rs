@@ -20,24 +20,24 @@ mod tests {
     use futures::StreamExt;
     use log::{debug, error};
 
+    use tokio::sync::Mutex;
     use tokio::sync::watch;
     use tokio::sync::watch::Sender;
-    use tokio::sync::Mutex;
-    use tokio::time::timeout;
     use tokio::time::Duration;
+    use tokio::time::timeout;
 
-    use sdv::comms::id::ServiceFqin;
     use sdv::comms::ContextRef;
-    use sdv::mw::clientlib;
+    use sdv::comms::id::ServiceFqin;
     use sdv::mw::SdvComms;
     use sdv::mw::SubscribeOptions;
+    use sdv::mw::clientlib;
     use sdv::status::SdvResult;
     use sdv_mw_rs_com_android_sdv_sample_someip_test_client::{
         PublisherDescriptors, SubscriberDescriptors,
     };
     use sdv_someip_integration_test::run_vsomeip_server;
-    use someip_messages_catalog::counter_load::CounterLoad;
-    use someip_messages_catalog::counter_load::Overflow;
+    use someip_test_catalog::counter_load::CounterLoad;
+    use someip_test_catalog::counter_load::Overflow;
 
     const STARTING_COUNTER: u32 = 5;
     const TICK_INTERVAL_IN_MILLIS: u32 = 250;

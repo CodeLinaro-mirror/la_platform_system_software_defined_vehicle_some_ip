@@ -30,7 +30,7 @@ rust_test {
         "libbinder_rs",
         "libfutures",
         "libprotobuf",
-        "libsomeip_messages_catalog",
+        "libsomeip_test_catalog",
         "libsdv_someip_integration_test",
         "liblog_rust",
         "libsdv_log_rust",

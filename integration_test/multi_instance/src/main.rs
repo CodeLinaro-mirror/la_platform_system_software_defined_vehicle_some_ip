@@ -21,19 +21,19 @@ mod tests {
 
     use log::{debug, error};
 
-    use tokio::time::timeout;
     use tokio::time::Duration;
+    use tokio::time::timeout;
 
-    use sdv::comms::id::ServiceFqin;
     use sdv::comms::ContextRef;
-    use sdv::mw::clientlib;
+    use sdv::comms::id::ServiceFqin;
     use sdv::mw::SdvComms;
     use sdv::mw::SubscribeOptions;
+    use sdv::mw::clientlib;
     use sdv::status::SdvResult;
 
     use sdv_someip_integration_test::run_vsomeip_server;
 
-    use someip_messages_catalog::side_mirror::SideMirrorPosition;
+    use someip_test_catalog::side_mirror::SideMirrorPosition;
 
     use sdv_mw_rs_com_android_sdv_sample_someip_side_mirror_test_client::SubscriberDescriptors;
 
@@ -98,7 +98,10 @@ mod tests {
                     {
                         true
                     } else {
-                        error!("Received wrong message data for SideMirrorPosition::Left, vertical angle = {0}, horizontal angle {1}", message.vertical_angle, message.horizontal_angle);
+                        error!(
+                            "Received wrong message data for SideMirrorPosition::Left, vertical angle = {0}, horizontal angle {1}",
+                            message.vertical_angle, message.horizontal_angle
+                        );
                         false
                     }
                 }
@@ -127,7 +130,10 @@ mod tests {
                     {
                         true
                     } else {
-                        error!("Received wrong message data for SideMirrorPosition::Right, vertical angle = {0}, horizontal angle {1}", message.vertical_angle, message.horizontal_angle);
+                        error!(
+                            "Received wrong message data for SideMirrorPosition::Right, vertical angle = {0}, horizontal angle {1}",
+                            message.vertical_angle, message.horizontal_angle
+                        );
                         false
                     }
                 }

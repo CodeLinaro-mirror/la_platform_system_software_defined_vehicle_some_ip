@@ -19,19 +19,19 @@ mod tests {
 
     use log::error;
 
-    use tokio::time::timeout;
     use tokio::time::Duration;
+    use tokio::time::timeout;
 
-    use sdv::comms::id::ServiceFqin;
     use sdv::comms::ContextRef;
-    use sdv::mw::clientlib;
+    use sdv::comms::id::ServiceFqin;
     use sdv::mw::SdvComms;
     use sdv::mw::SubscribeOptions;
+    use sdv::mw::clientlib;
     use sdv::status::SdvResult;
 
     use sdv_someip_integration_test::run_vsomeip_server;
-    use someip_messages_catalog::first_part::FirstPart;
-    use someip_messages_catalog::second_part::SecondPart;
+    use someip_test_catalog::first_part::FirstPart;
+    use someip_test_catalog::second_part::SecondPart;
 
     use sdv_mw_rs_com_android_sdv_sample_someip_someip_group_event_consumer::SubscriberDescriptors;
 

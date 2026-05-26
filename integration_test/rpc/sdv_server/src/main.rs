@@ -21,11 +21,11 @@ mod tests {
     use async_trait::async_trait;
     use log::error;
 
-    use tokio::time::sleep;
     use tokio::time::Duration;
+    use tokio::time::sleep;
 
-    use sdv::comms::id::ServiceFqin;
     use sdv::comms::ContextRef;
+    use sdv::comms::id::ServiceFqin;
     use sdv::mw::SdvComms;
     use sdv::status::SdvResult;
 
@@ -33,9 +33,8 @@ mod tests {
 
     use com_android_sdv_sample_someip_test_hello_rpc::Interface as TestHello;
     use sdv_mw_rs_com_android_sdv_sample_someip_sdv_integration_test_server::SdvIntegrationTestServer;
-    use someip_messages_catalog::test_hello_rpc::TestHelloRequest;
-    use someip_messages_catalog::test_hello_rpc::TestHelloResponse;
-
+    use someip_test_catalog::test_hello_rpc::TestHelloRequest;
+    use someip_test_catalog::test_hello_rpc::TestHelloResponse;
     struct TestHelloImpl {}
 
     impl TestHelloImpl {

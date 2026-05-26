@@ -26,13 +26,6 @@ genrule {
         ":sdv_vsidl_v1_protos",
         ":someip_integration_test_protos",
         ":someip_integration_test_vsidl",
-        ":vehicledata_catalog_files",
-        ":vehicledata_catalog_protos_only",
-        ":driverui_proto_only",
-        ":someip_catalog_protos_with_bp_file",
-        ":someip_protos",
-        ":gnss_protos",
-        ":someip_vsidl",
     ],
     tools: [
         "vsidlc",
@@ -48,6 +41,6 @@ genrule {
         "'$(locations :someip_integration_test_catalog_with_bp_file)' " +
         "$(genDir) " +
         "$(out)" +
-        " '$(locations :someip_integration_test_protos) $(locations :someip_integration_test_vsidl) $(locations :vehicledata_catalog_files) $(locations :vehicledata_catalog_protos_only) $(locations :driverui_proto_only) $(locations :someip_catalog_protos_with_bp_file) $(locations :someip_protos) $(locations :gnss_protos) $(locations :someip_vsidl)'" +
+        " '$(locations :someip_integration_test_protos) $(locations :someip_integration_test_vsidl)'" +
         " -- --target-api latest",
 }

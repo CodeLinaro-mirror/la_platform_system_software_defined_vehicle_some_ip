@@ -28,7 +28,7 @@ rust_test {
         "libsdv_mw_rs_com_android_sdv_sample_someip_sdv_integration_test_server",
         "libcom_android_sdv_sample_someip_test_hello_rpc_rs",
         "libsdv_rs",
-        "libsomeip_messages_catalog",
+        "libsomeip_test_catalog",
         "libsdv_someip_integration_test",
         "liblog_rust",
         "libsdv_status_rs",
