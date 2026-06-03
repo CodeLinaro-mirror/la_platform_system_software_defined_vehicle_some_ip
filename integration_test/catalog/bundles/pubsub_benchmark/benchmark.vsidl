@@ -1,0 +1,103 @@
+# Copyright (C) 2026 The Android Open Source Project
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#      http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+# proto-file: //system/software_defined_vehicle/vsidl/language/src/protos/sdv/vsidl/v1/syntax.proto
+# proto-message: VsidlEntry
+
+package: "com.android.sdv.sample.someip"
+
+# Service bundle `SomeIpBenchmark` subscribes to `RawBytesPayload` and `DeepNestedStruct` and a few other messages
+# and is a client of `BenchmarkInterface`.
+service_bundle {
+    name: "SomeIpBenchmark"
+
+    subscriber {
+        message: "com.android.sdv.someip.RawBytesPayload"
+        topic: "raw-bytes-payload"
+    }
+
+    subscriber {
+        message: "com.android.sdv.someip.DeepNestedStruct"
+        topic: "deep-nested-struct"
+    }
+
+    subscriber {
+        message: "com.android.sdv.someip.SinglePrimitiveField"
+        topic: "single-primitive-field"
+    }
+
+    subscriber {
+        message: "com.android.sdv.someip.SeveralPrimitiveFields"
+        topic: "several-primitive-fields"
+    }
+
+    subscriber {
+        message: "com.android.sdv.someip.MultiplePrimitiveFields"
+        topic: "multiple-primitive-fields"
+    }
+
+    subscriber {
+        message: "com.android.sdv.someip.MixedFieldsSmall"
+        topic: "mixed-fields-small"
+    }
+
+    subscriber {
+        message: "com.android.sdv.someip.MixedFieldsMedium"
+        topic: "mixed-fields-medium"
+    }
+
+    subscriber {
+        message: "com.android.sdv.someip.MixedFieldsLarge"
+        topic: "mixed-fields-large"
+    }
+
+    subscriber {
+        message: "com.android.sdv.someip.MixedFieldsHuge"
+        topic: "mixed-fields-huge"
+    }
+
+    subscriber {
+      message: "com.android.sdv.someip.WheelDirectionTimestamped"
+      topic: "wheel-direction-timestamped-front-right"
+      topic: "wheel-direction-timestamped-front-left"
+      topic: "wheel-direction-timestamped-rear-right"
+      topic: "wheel-direction-timestamped-rear-left"
+
+    }
+
+    subscriber {
+      message: "com.android.sdv.someip.WheelSpeedTimestamped"
+      topic: "wheel-speed-timestamped-front-right"
+      topic: "wheel-speed-timestamped-front-left"
+      topic: "wheel-speed-timestamped-rear-right"
+      topic: "wheel-speed-timestamped-rear-left"
+    }
+
+    subscriber {
+      message: "com.android.sdv.someip.WheelTopTimestamped"
+      topic: "wheel-top-timestamped-front-right"
+      topic: "wheel-top-timestamped-front-left"
+      topic: "wheel-top-timestamped-rear-right"
+      topic: "wheel-top-timestamped-rear-left"
+    }
+
+    subscriber {
+      message: "com.android.sdv.someip.CombinedWheelMessage"
+      topic: "combined-wheel-message"
+    }
+
+    client {
+        service: "com.android.sdv.someip.BenchmarkInterface"
+        channel: "benchmark-interface"
+    }
+}
