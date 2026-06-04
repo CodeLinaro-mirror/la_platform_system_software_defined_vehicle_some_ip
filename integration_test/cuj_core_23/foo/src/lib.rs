@@ -23,7 +23,7 @@ use sdv_mw_rs_com_android_sdv_sample_someip_service_bundle_cuj23_foo::{
     PublisherDescriptors, ServiceBundleCuj23Foo,
 };
 
-use someip_messages_catalog::cuj23_sdv_message::{AddTenRequest, AddTenResponse, Cuj23SdvPayload};
+use someip_test_catalog::cuj23_sdv_message::{AddTenRequest, AddTenResponse, Cuj23SdvPayload};
 use tokio::time::Duration;
 
 const PUBLISH_INTERVAL_MILLIS: u64 = 1000;

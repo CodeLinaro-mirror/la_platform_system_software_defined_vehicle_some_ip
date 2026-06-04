@@ -18,7 +18,7 @@ use sdv_mw_rs_com_android_sdv_sample_someip_temperature_sensor::PublisherDescrip
 use sdv::mw::SdvComms;
 use sdv::mw::clientlib;
 
-use someip_messages_catalog::temperature::Temperature;
+use someip_test_catalog::temperature::Temperature;
 use tokio::time::Duration;
 use tokio_util::sync::CancellationToken;
 

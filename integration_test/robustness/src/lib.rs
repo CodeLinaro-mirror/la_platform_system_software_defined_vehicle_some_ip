@@ -20,10 +20,8 @@ use com_android_sdv_someip_robustness_server_rpc::Interface as RobustnessServer;
 use log::{error, info};
 use sdv::mw::SdvComms;
 use sdv_mw_rs_com_android_sdv_sample_someip_robustness_checker::RobustnessChecker;
-use someip_messages_catalog::foo_message::FooMessage;
-use someip_messages_catalog::robustness::{
-    RobustnessMessage, RobustnessRequest, RobustnessResponse,
-};
+use someip_test_catalog::foo_message::FooMessage;
+use someip_test_catalog::robustness::{RobustnessMessage, RobustnessRequest, RobustnessResponse};
 
 use std::sync::{
     Arc,

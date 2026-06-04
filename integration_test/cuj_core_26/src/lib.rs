@@ -22,7 +22,7 @@ use sdv_mw_rs_com_android_sdv_sample_someip_service_bundle_cuj26::{
 use sdv::mw::SdvComms;
 use sdv::mw::clientlib;
 
-use someip_messages_catalog::cuj26_message::{Cuj26SdvPayload, Cuj26SomeIpPayload};
+use someip_test_catalog::cuj26_message::{Cuj26SdvPayload, Cuj26SomeIpPayload};
 use tokio::time::Duration;
 
 const PUBLISH_INTERVAL_MILLIS: u64 = 250;

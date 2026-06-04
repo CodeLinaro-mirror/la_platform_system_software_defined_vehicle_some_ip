@@ -29,7 +29,7 @@ use sdv_mw_rs_com_android_sdv_sample_someip_some_ip_benchmark::{
 };
 
 // Import the necessary types from the catalog
-use someip_messages_catalog::simulated_distribution::{
+use someip_test_catalog::simulated_distribution::{
     MixedFieldsHuge, MixedFieldsLarge, MixedFieldsMedium, MixedFieldsSmall,
     MultiplePrimitiveFields, SeveralPrimitiveFields, SinglePrimitiveField,
     StartSimulatedDistributionOutflowTestRequest,

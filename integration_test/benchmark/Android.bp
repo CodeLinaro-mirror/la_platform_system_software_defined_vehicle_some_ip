@@ -27,7 +27,7 @@ rust_ffi_shared {
     rustlibs: [
         "libsdv_mw_rs_com_android_sdv_sample_someip_some_ip_benchmark",
         "libcom_android_sdv_someip_benchmark_interface_rpc_rs",
-        "libsomeip_messages_catalog",
+        "libsomeip_test_catalog",
         "libanyhow",
         "libtokio",
         "libtokio_util",

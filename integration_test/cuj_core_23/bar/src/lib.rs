@@ -24,7 +24,7 @@ use sdv::mw::clientlib;
 
 use futures::StreamExt;
 
-use someip_messages_catalog::cuj23_someip_message::{Cuj23SomeIpPayload, DoubleNumRequest};
+use someip_test_catalog::cuj23_someip_message::{Cuj23SomeIpPayload, DoubleNumRequest};
 use tokio::time::Duration;
 
 const REQUEST_INTERVAL_MILLIS: u64 = 1000;

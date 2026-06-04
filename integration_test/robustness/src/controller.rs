@@ -20,8 +20,8 @@ use sdv::status::SdvStatus;
 use sdv::status::SdvStatusCode;
 use sdv_mw_rs_com_android_sdv_sample_someip_robustness_checker::SubscriberDescriptors;
 
-use someip_messages_catalog::foo_message::FooMessage;
-use someip_messages_catalog::robustness::RobustnessRequest;
+use someip_test_catalog::foo_message::FooMessage;
+use someip_test_catalog::robustness::RobustnessRequest;
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, AtomicU32, Ordering},

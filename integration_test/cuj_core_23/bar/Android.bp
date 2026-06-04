@@ -23,7 +23,7 @@ rust_ffi_shared {
     rustlibs: [
         "libsdv_mw_rs_com_android_sdv_sample_someip_service_bundle_cuj23_bar",
         "libcom_android_sdv_someip_cuj23_some_ip_interface_rpc_rs",
-        "libsomeip_messages_catalog",
+        "libsomeip_test_catalog",
         "libtokio",
         "libsdv_rs",
         "liblog_rust",

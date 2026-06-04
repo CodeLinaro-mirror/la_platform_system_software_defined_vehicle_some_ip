@@ -26,7 +26,7 @@ use com_android_sdv_someip_benchmark_interface_rpc::Client;
 use sdv_mw_rs_com_android_sdv_sample_someip_some_ip_benchmark::{
     ClientDescriptors, SubscriberDescriptors,
 };
-use someip_messages_catalog::group_message::{
+use someip_test_catalog::group_message::{
     CombinedWheelMessage, StartGroupMessageBenchmarkRequest, WheelDirectionTimestamped,
     WheelSpeedTimestamped, WheelTopTimestamped,
 };
