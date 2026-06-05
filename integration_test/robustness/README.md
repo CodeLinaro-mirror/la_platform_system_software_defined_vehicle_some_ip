@@ -28,7 +28,7 @@ The sample is built and deployed as a dependency of a default SDV image.
 ### Middleware generation
 
 This subscriber depends on Vehicle Catalog definitions: `RobustnessSubscriberChecker`
-from `samples/some_ip/catalog/robustness/robustness.vsidl`
+from `some_ip/integration_test/catalog/bundles/robustness/robustness.vsidl`
 
 ## Usage
 

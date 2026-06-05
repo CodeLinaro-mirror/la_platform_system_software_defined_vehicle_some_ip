@@ -31,12 +31,12 @@ Middleware code.
 
 This sample depends on SOME/IP Vehicle Catalog definitions:
 `ServiceBundleCuj26`, from
-`samples/some_ip/catalog/cuj_core_026/cuj26.vsidl`
+`some_ip/integration_test/catalog/bundles/cuj_core_26/cuj26.vsidl`
 
 SOME/IP translation logic depends on the mapping in:
 
-`samples/some_ip/catalog/cuj_core_026/external_cuj26_publisher.vsidl`
-`samples/some_ip/catalog/cuj_core_026/cuj26_sdv_someip.vsidl`
+`some_ip/integration_test/catalog/mappings/external_cuj26_publisher.vsidl`
+`some_ip/integration_test/catalog/mappings/cuj26_sdv_someip.vsidl`
 
 ## Usage
 

@@ -29,16 +29,16 @@ included as part of the SOME/IP samples apex.
 ### Middleware generation
 
 This sample depends on VSIDL definitions: `SomeIpBenchmark` from
-`samples/some_ip/catalog/pubsub_benchmark/someip_benchmark.vsidl`
+`some_ip/integration_test/catalog/bundles/pubsub_benchmark/benchmark.vsidl`
 
 The benchmark can be configured to start in one of several modes: simple, complex, simulated distribution, or group message.
 
 The payload message for the simple mode is defined in
-`samples/some_ip/catalog/pubsub_benchmark/simple_benchmark/simple_message.proto`.
+`some_ip/integration_test/catalog/simple_message.proto`.
 For the purposes of this test, this is currently a simple byte array.
 
 The payload message for the complex mode is defined in
-`samples/some_ip/catalog/pubsub_benchmark/complex_benchmark/complex_message.proto`.
+`some_ip/integration_test/catalog/complex_message.proto`.
 
 The simulated distribution mode uses a variety of predefined message types (e.g., `SinglePrimitiveField`, `MixedFieldsLarge`, etc.)
 as defined in `someip_messages_catalog::simulated_distribution` and is orchestrated by the
@@ -53,7 +53,7 @@ It can operate in two sub-modes:
 In both sub-modes, it measures and logs the time to the first message and the total time to receive all messages.
 
 The SOME/IP translation logic depends on the mapping in
-`samples/some_ip/catalog/pubsub_benchmark/someip_counterpart/benchmark_someip.vsidl`,
+`some_ip/integration_test/catalog/mappings/benchmark_someip.vsidl`,
 event IDs `0x8610` and `0x8611`. The mapping includes translation logic for the
 payload itself and the service, method and event IDs to be used when
 communicating over SOME/IP.

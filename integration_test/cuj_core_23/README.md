@@ -26,18 +26,18 @@ and run.
 
 ### Middleware generation
 
-See samples/vsidl/implementation_example/README.md to generate
+See `samples/vsidl/implementation_example/README.md` to generate
 Middleware code.
 
 This sample depends on SOME/IP Vehicle Catalog definitions:
 `ServiceBundleCuj23Foo` and `ServiceBundleCuj23Bar`, from
-`samples/some_ip/catalog/cuj_core_023/cuj23.vsidl`
+`some_ip/integration_test/catalog/bundles/cuj_core_23/cuj23.vsidl`
 
 SOME/IP translation logic depends on the mapping in:
 
-`samples/some_ip/catalog/cuj_core_023/external_cuj23_publisher_someip.vsidl`
-`samples/some_ip/catalog/cuj_core_023/cuj23_interface_sdv_someip.vsidl`
-`samples/some_ip/catalog/cuj_core_023/cuj23_publication_sdv_someip.vsidl`
+`some_ip/integration_test/catalog/mappings/external_cuj23_publisher_someip.vsidl`
+`some_ip/integration_test/catalog/mappings/cuj23_interface_sdv_someip.vsidl`
+`some_ip/integration_test/catalog/mappings/cuj23_publication_sdv_someip.vsidl`
 
 ## Usage
 

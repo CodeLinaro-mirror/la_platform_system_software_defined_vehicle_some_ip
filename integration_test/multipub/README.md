@@ -26,13 +26,13 @@ included as part of the SOME/IP samples apex.
 ### Middleware generation
 
 This sample depends on VSIDL definitions: `TemperatureSensor` from
-`samples/some_ip/catalog/integration_test/temperature_system.vsidl`
+`some_ip/integration_test/catalog/bundles/multipub/temperature_system.vsidl`
 
 The payload message is defined in
-`samples/some_ip/catalog/integration_test/temperature.proto`.
+`some_ip/integration_test/catalog/protos/temperature.proto`.
 
 The SOME/IP translation logic depends on the mapping in
-``samples/some_ip/catalog/integration_test/temperature_sdv_someip.vsidl`.
+`some_ip/integration_test/catalog/mappings/temperature_sdv_someip.vsidl`.
 The mapping includes translation logic for the payload itself and the service,
 method and event IDs to be used when communicating over SOME/IP.
 
