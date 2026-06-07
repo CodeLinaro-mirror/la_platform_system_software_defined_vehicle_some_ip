@@ -1,0 +1,99 @@
+// Copyright (C) 2026 The Android Open Source Project
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+syntax = "proto3";
+
+package com.android.sdv.someip;
+
+import "sdv/vsidl/v1/annotations.proto";
+
+message WheelDirectionTimestamped {
+  // Mapped from SOME/IP's UINT8. Represents the state of the value.
+  uint32 value_state = 1;
+
+  // Mapped from SOME/IP's UINT8. Represents the wheel direction value.
+  uint32 value = 2;
+
+  // Mapped from SOME/IP's UINT32. Represents the timestamp of the measurement.
+  uint32 timestamp = 3;
+}
+
+message WheelSpeedTimestamped {
+  // Mapped from SOME/IP's UINT8. Represents the state of the value.
+  uint32 value_state = 1;
+
+  // Mapped from SOME/IP's FLOAT32. Represents the wheel speed value.
+  float value = 2;
+
+  // Mapped from SOME/IP's UINT32. Represents the timestamp of the measurement.
+  uint32 timestamp = 3;
+}
+
+message WheelTopTimestamped {
+  // Mapped from SOME/IP's UINT8. Represents the state of the value.
+  uint32 value_state = 1;
+
+  // Mapped from SOME/IP's UINT8. Represents the wheel top value.
+  uint32 value = 2;
+
+  // Mapped from SOME/IP's UINT32. Represents the timestamp of the measurement.
+  uint32 timestamp = 3;
+}
+
+message CombinedWheelMessage {
+  uint32 wheelDirectionFRValueState = 1;
+  uint32 wheelDirectionFR = 2;
+  uint32 wheelDirectionFRTimestamp = 3;
+  uint32 wheelDirectionFLValueState = 4;
+  uint32 wheelDirectionFL = 5;
+  uint32 wheelDirectionFLTimestamp = 6;
+  uint32 wheelDirectionRRValueState = 7;
+  uint32 wheelDirectionRR = 8;
+  uint32 wheelDirectionRRTimestamp = 9;
+  uint32 wheelDirectionRLValueState = 10;
+  uint32 wheelDirectionRL = 11;
+  uint32 wheelDirectionRLTimestamp = 12;
+  uint32 wheelSpeedFRValueState = 13;
+  float wheelSpeedFR = 14;
+  uint32 wheelSpeedFRTimestamp = 15;
+  uint32 wheelSpeedFLValueState = 16;
+  float wheelSpeedFL = 17;
+  uint32 wheelSpeedFLTimestamp = 18;
+  uint32 wheelSpeedRRValueState = 19;
+  float wheelSpeedRR = 20;
+  uint32 wheelSpeedRRTimestamp = 21;
+  uint32 wheelSpeedRLValueState = 22;
+  float wheelSpeedRL = 23;
+  uint32 wheelSpeedRLTimestamp = 24;
+  uint32 wheelTopFRValueState = 25;
+  uint32 wheelTopFR = 26;
+  uint32 wheelTopFRTimestamp = 27;
+  uint32 wheelTopFLValueState = 28;
+  uint32 wheelTopFL = 29;
+  uint32 wheelTopFLTimestamp = 30;
+  uint32 wheelTopRRValueState = 31;
+  uint32 wheelTopRR = 32;
+  uint32 wheelTopRRTimestamp = 33;
+  uint32 wheelTopRLValueState = 34;
+  uint32 wheelTopRL = 35;
+  uint32 wheelTopRLTimestamp = 36;
+}
+
+// Request to start sending SOME/IP events.
+message StartGroupMessageBenchmarkRequest {
+  // Total number of messages to be sent
+  uint32 message_count = 1;
+  // Defines if group message should be used for benchmark
+  bool use_group_message = 2;
+}

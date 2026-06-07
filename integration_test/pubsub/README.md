@@ -30,10 +30,10 @@ Currently, this test can only be run once during a device's lifetime, as running
 ## Middleware generation
 
 This test depends on SOME/IP Vehicle Catalog definitions:
-`TestClient` from `core_services/samples/some_ip/catalog/integration_test/integration_test_system.vsidl`
+`TestClient` from `some_ip/integration_test/catalog/bundles/pubsub/integration_test_system.vsidl`
 
 SOME/IP translation logic depends on the mapping in:
-`core_services/samples/some_ip/catalog/integration_test/counter_service_someip.vsidl`
+`some_ip/integration_test/catalog/mappings/counter_service_someip.vsidl`
 
 ## Test Server
 

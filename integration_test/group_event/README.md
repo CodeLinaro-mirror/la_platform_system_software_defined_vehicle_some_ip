@@ -27,10 +27,10 @@ then run this command:
 ## Middleware generation
 
 This test depends on SOME/IP Vehicle Catalog definitions:
-`SomeipGroupEventConsumer` from `core_services/samples/some_ip/catalog/integration_test/group_consumer.vsidl`
+`SomeipGroupEventConsumer` from `some_ip/integration_test/catalog/bundles/group_event/group_consumer.vsidl`
 
 SOME/IP translation logic depends on the mapping in:
-`core_services/samples/some_ip/catalog/integration_test/group_event_producer.vsidl`
+`some_ip/integration_test/catalog/mappings/group_event_producer.vsidl`
 
 ## Test Server
 

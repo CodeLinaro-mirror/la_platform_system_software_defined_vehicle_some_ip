@@ -1,0 +1,72 @@
+# Copyright (C) 2026 The Android Open Source Project
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#      http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+# proto-file: //system/software_defined_vehicle/vsidl/language/src/protos/sdv/someip/v1/someip.proto
+# proto-message: SomeIpMapping
+
+package: "com.android.sdv.sample.someip"
+
+some_ip_mapping {
+  sdv_type_mapping {
+    unit_type {
+      package_name: "com.android.sdv.someip"
+      service_bundle_name: "SomeIpBroker"
+      type_name: "RobustnessServer"
+    }
+    someip_service_id: 0x89
+    version_major: 0x1
+    version_minor: 0x0
+    service_oriented_mapping {
+      rpc_interface_mapping {
+        offered_interface {
+          method {
+            procedure: "DoubleNum"
+            method_id: 0x1224
+            request_payload_mapping {
+              length_field_size: ZERO
+              field {
+                  field_name: "request"
+                  field_type {
+                    someip_struct {
+                      field {
+                        field_name: "value"
+                        field_type { someip_primitive: UINT32 }
+                      }
+                    }
+                  }
+              }
+            }
+            response_payload_mapping {
+              length_field_size: ZERO
+              field {
+                field_name: "response"
+                field_type {
+                  someip_struct {
+                    field {
+                      field_name: "value"
+                      field_type { someip_primitive: UINT32 }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+        rpc_channel_mapping {
+          channel: "robustness-server"
+          instance_id: 0x1
+        }
+      }
+    }
+  }
+}

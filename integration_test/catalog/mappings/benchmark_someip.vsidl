@@ -1,0 +1,1916 @@
+# Copyright (C) 2026 The Android Open Source Project
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#      http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+# proto-file: //system/software_defined_vehicle/vsidl/language/src/protos/sdv/someip/v1/someip.proto
+# proto-message: SomeIpMapping
+
+package: "com.android.sdv.someip"
+
+some_ip_mapping {
+  someip_service_mapping {
+    someip_service_id: 0x6100
+    version_major: 0x1
+    version_minor: 0x0
+    instance {
+      instance_id: 0x1000
+      sdv_service_unit_parameterization {key: 1 value: "benchmark-interface"}
+      sdv_topic_parameterization {key: 1 value { topic: "raw-bytes-payload" capacity: 500 } }
+      sdv_topic_parameterization {key: 2 value { topic: "deep-nested-struct" capacity: 8 } }
+      # SinglePrimitiveField
+      sdv_topic_parameterization {key: 3 value { topic: "single-primitive-field" capacity: 500 } }
+      # SeveralPrimitiveFields
+      sdv_topic_parameterization {key: 4 value { topic: "several-primitive-fields" capacity: 500 } }
+      # MultiplePrimitiveFields
+      sdv_topic_parameterization {key: 5 value { topic: "multiple-primitive-fields" capacity: 400 } }
+      # MixedFieldsSmall
+      sdv_topic_parameterization {key: 6 value { topic: "mixed-fields-small" capacity: 200 } }
+      # MixedFieldsMedium
+      sdv_topic_parameterization {key: 7 value { topic: "mixed-fields-medium" capacity: 100 } }
+      # MixedFieldsLarge
+      sdv_topic_parameterization {key: 8 value { topic: "mixed-fields-large" capacity: 50 } }
+      # MixedFieldsHuge
+      sdv_topic_parameterization {key: 9 value { topic: "mixed-fields-huge" capacity: 50 } }
+
+      sdv_topic_parameterization {
+        key: 13
+        value {
+          topic: "wheel-direction-timestamped-front-right"
+          capacity: 500
+        }
+      }
+      sdv_topic_parameterization {
+        key: 14
+        value {
+          topic: "wheel-direction-timestamped-front-left"
+          capacity: 500
+        }
+      }
+      sdv_topic_parameterization {
+        key: 15
+        value {
+          topic: "wheel-direction-timestamped-rear-right"
+          capacity: 500
+        }
+      }
+      sdv_topic_parameterization {
+        key: 16
+        value {
+          topic: "wheel-direction-timestamped-rear-left"
+          capacity: 500
+        }
+      }
+      sdv_topic_parameterization {
+        key: 17
+        value {
+          topic: "wheel-speed-timestamped-front-right"
+          capacity: 500
+        }
+      }
+      sdv_topic_parameterization {
+        key: 18
+        value {
+          topic: "wheel-speed-timestamped-front-left"
+          capacity: 500
+        }
+      }
+      sdv_topic_parameterization {
+        key: 19
+        value {
+          topic: "wheel-speed-timestamped-rear-right"
+          capacity: 500
+        }
+      }
+      sdv_topic_parameterization {
+        key: 20
+        value {
+          topic: "wheel-speed-timestamped-rear-left"
+          capacity: 500
+        }
+      }
+      sdv_topic_parameterization {
+        key: 21
+        value {
+          topic: "wheel-top-timestamped-front-right"
+          capacity: 500
+        }
+      }
+      sdv_topic_parameterization {
+        key: 22
+        value {
+          topic: "wheel-top-timestamped-front-left"
+          capacity: 500
+        }
+      }
+      sdv_topic_parameterization {
+        key: 23
+        value {
+          topic: "wheel-top-timestamped-rear-right"
+          capacity: 500
+        }
+      }
+      sdv_topic_parameterization {
+        key: 24
+        value {
+          topic: "wheel-top-timestamped-rear-left"
+          capacity: 500
+        }
+      }
+      sdv_topic_parameterization {
+        key: 25
+        value {
+          topic: "combined-wheel-message"
+          capacity: 500
+        }
+      }
+    }
+    instance_impl {
+      offered_interface {
+        sdv_unit_type {
+          package_name: "com.android.sdv.someip"
+          service_bundle_name: "SomeIpBroker"
+          type_name: "BenchmarkInterface"
+        }
+        service_unit: 1
+        method {
+          procedure: "StartSimpleOutflowTest"
+          method_id: 5000
+          request_payload_mapping {
+            length_field_size: ZERO
+            field {
+              field_name: "interval_ms"
+              field_type { someip_primitive: UINT32 }
+            }
+            field {
+              field_name: "num_bursts"
+              field_type { someip_primitive: UINT32 }
+            }
+            field {
+              field_name: "msg_per_burst"
+              field_type { someip_primitive: UINT32 }
+            }
+            field {
+              field_name: "benchmark_payload"
+              field_type {
+                # Matches the translation of the event payload
+                someip_struct {
+                  length_field_size: ZERO
+                  field {
+                    field_name: "payload"
+                    field_type {
+                      someip_array{
+                        length_field_size: FOUR
+                        array_type { someip_primitive: UINT8 }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+         response_payload_mapping {}
+        }
+        method {
+          procedure: "StartComplexOutflowTest"
+          method_id: 5001
+          request_payload_mapping {
+            length_field_size: ZERO
+            field {
+              field_name: "interval_ms"
+              field_type { someip_primitive: UINT32 }
+            }
+            field {
+              field_name: "num_bursts"
+              field_type { someip_primitive: UINT32 }
+            }
+            field {
+              field_name: "msg_per_burst"
+              field_type { someip_primitive: UINT32 }
+            }
+            field {
+              field_name: "benchmark_payload"
+              field_type {
+                # Matches the translation of the event payload
+                someip_struct {
+                  field {
+                    field_name: "data"
+                    field_type {
+                      someip_struct {
+                        field {
+                          field_name: "a_f1"
+                          field_type {
+                            someip_struct {
+                              field {
+                                field_name: "aa_f1"
+                                field_type { someip_primitive: UINT8 }
+                              }
+                              field {
+                                field_name: "aa_f2"
+                                field_type {
+                                  someip_array {
+                                    # Max count is 31
+                                    length_field_size: ONE
+                                    array_type { someip_primitive: UINT8 }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                        field {
+                          field_name: "a_f2"
+                          field_type {
+                            someip_struct {
+                              field {
+                                field_name: "ab_f1"
+                                field_type { someip_primitive: UINT8 }
+                              }
+                              field {
+                                field_name: "ab_f2"
+                                field_type { someip_primitive: UINT8 }
+                              }
+                              field {
+                                field_name: "ab_f3"
+                                field_type { someip_primitive: UINT8 }
+                              }
+                            }
+                          }
+                        }
+                        field {
+                          field_name: "a_f3"
+                          field_type { someip_primitive: UINT8 }
+                        }
+                        field {
+                          field_name: "a_f4"
+                          field_type { someip_primitive: UINT8 }
+                        }
+                        field {
+                          field_name: "a_f5"
+                          field_type { someip_primitive: UINT32 }
+                        }
+                        field {
+                          field_name: "a_f6"
+                          field_type { someip_primitive: UINT8 }
+                        }
+                        field {
+                          field_name: "a_f7"
+                          field_type { someip_primitive: UINT8 }
+                        }
+                        field {
+                          field_name: "a_f8"
+                          field_type {
+                            someip_array {
+                              # Max count is 64
+                              length_field_size: TWO
+                              array_type {
+                                someip_struct {
+                                  field {
+                                    field_name: "ac_f1"
+                                    field_type {
+                                      someip_struct {
+                                        field {
+                                          field_name: "aca_f1"
+                                          field_type {
+                                            # Max count is 3, fixed
+                                            someip_array {
+                                              length_field_size: ONE
+                                              array_type { someip_primitive: FLOAT32 }
+                                            }
+                                           }
+                                        }
+                                        field {
+                                          field_name: "aca_f2"
+                                          field_type { someip_primitive: FLOAT32 }
+                                        }
+                                        field {
+                                          field_name: "aca_f3"
+                                          field_type {
+                                            # Max count is 6, fixed
+                                            someip_array {
+                                              length_field_size: ONE
+                                              array_type { someip_primitive: FLOAT32 }
+                                            }
+                                          }
+                                        }
+                                        field {
+                                          field_name: "aca_f4"
+                                          field_type { someip_primitive: UINT8 }
+                                        }
+                                        field {
+                                          field_name: "aca_f5"
+                                          field_type { someip_primitive: FLOAT32 }
+                                        }
+                                      }
+                                    }
+                                  }
+                                  field {
+                                    field_name: "ac_f2"
+                                    field_type {
+                                      someip_struct {
+                                        field {
+                                          field_name: "acb_f1"
+                                          field_type { someip_primitive: UINT32 }
+                                        }
+                                        field {
+                                          field_name: "acb_f2"
+                                          field_type { someip_primitive: UINT32 }
+                                        }
+                                        field {
+                                          field_name: "acb_f3"
+                                          field_type { someip_primitive: UINT8 }
+                                        }
+                                        field {
+                                          field_name: "acb_f4"
+                                          field_type { someip_primitive: UINT32 }
+                                        }
+                                        field {
+                                          field_name: "acb_f5"
+                                          field_type { someip_primitive: UINT8 }
+                                        }
+                                        field {
+                                          field_name: "acb_f6"
+                                          field_type { someip_primitive: UINT8 }
+                                        }
+                                        field {
+                                          field_name: "acb_f7"
+                                          field_type {
+                                            someip_array {
+                                              # Max count is 12
+                                              length_field_size: ONE
+                                              array_type {
+                                                someip_struct {
+                                                  field {
+                                                    field_name: "acba_f1"
+                                                    field_type { someip_primitive: UINT32 }
+                                                  }
+                                                  field {
+                                                    field_name: "acba_f2"
+                                                    field_type { someip_primitive: UINT32 }
+                                                  }
+                                                  field {
+                                                    field_name: "acba_f3"
+                                                    field_type { someip_primitive: UINT8 }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                  field {
+                                    field_name: "ac_f3"
+                                    field_type {
+                                      someip_struct {
+                                        field {
+                                          field_name: "acc_f1"
+                                          field_type {
+                                            # Max count is 2, fixed
+                                            someip_array {
+                                              length_field_size: ONE
+                                              array_type { someip_primitive: FLOAT32 }
+                                            }
+                                          }
+                                        }
+                                        field {
+                                          field_name: "acc_f2"
+                                          field_type {
+                                            # Max count is 3, fixed
+                                            someip_array {
+                                              length_field_size: ONE
+                                              array_type { someip_primitive: FLOAT32 }
+                                            }
+                                          }
+                                        }
+                                        field {
+                                          field_name: "acc_f3"
+                                          field_type { someip_primitive: FLOAT32 }
+                                        }
+                                        field {
+                                          field_name: "acc_f4"
+                                          field_type {
+                                            # Max count is 2, fixed
+                                            someip_array {
+                                              length_field_size: ONE
+                                              array_type { someip_primitive: FLOAT32 }
+                                            }
+                                          }
+                                        }
+                                        field {
+                                          field_name: "acc_f5"
+                                          field_type {
+                                            # Max count is 3, fixed
+                                            someip_array {
+                                              length_field_size: ONE
+                                              array_type { someip_primitive: FLOAT32 }
+                                            }
+                                          }
+                                        }
+                                        field {
+                                          field_name: "acc_f6"
+                                          field_type { someip_primitive: FLOAT32 }
+                                        }
+                                        field {
+                                          field_name: "acc_f7"
+                                          field_type { someip_primitive: UINT8 }
+                                        }
+                                      }
+                                    }
+                                  }
+                                  field {
+                                    field_name: "ac_f4"
+                                    field_type {
+                                      someip_struct {
+                                        field {
+                                          field_name: "acd_f1"
+                                          field_type { someip_primitive: UINT8 }
+                                        }
+                                        field {
+                                          field_name: "acd_f2"
+                                          field_type { someip_primitive: UINT8 }
+                                        }
+                                        field {
+                                          field_name: "acd_f3"
+                                          field_type {
+                                            someip_array {
+                                              # Max count is 10
+                                              length_field_size: ONE
+                                              array_type {
+                                                someip_struct {
+                                                  field {
+                                                    field_name: "acda_f1"
+                                                    field_type { someip_primitive: UINT8 }
+                                                  }
+                                                  field {
+                                                    field_name: "acda_f2"
+                                                    field_type { someip_primitive: UINT8 }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                  field {
+                                    field_name: "ac_f5"
+                                    field_type {
+                                      someip_struct {
+                                        field {
+                                          field_name: "ace_f1"
+                                          field_type {
+                                            # Max count is 3, fixed
+                                            someip_array {
+                                              length_field_size: ONE
+                                              array_type { someip_primitive: FLOAT32 }
+                                            }
+                                          }
+                                        }
+                                        field {
+                                          field_name: "ace_f2"
+                                          field_type {
+                                            # Max count is 3, fixed
+                                            someip_array {
+                                              length_field_size: ONE
+                                              array_type { someip_primitive: FLOAT32 }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                  field {
+                                    field_name: "ac_f6"
+                                    field_type {
+                                      someip_struct {
+                                        field {
+                                          field_name: "acf_f1"
+                                          field_type { someip_primitive: FLOAT32 }
+                                        }
+                                      }
+                                    }
+                                  }
+                                  field {
+                                    field_name: "ac_f7"
+                                    field_type {
+                                      someip_struct {
+                                        field {
+                                          field_name: "acg_f1"
+                                          field_type { someip_primitive: UINT8 }
+                                        }
+                                        field {
+                                          field_name: "acg_f2"
+                                          field_type {
+                                            someip_array {
+                                              # Max size 4, fixed
+                                              length_field_size: ONE
+                                              array_type {
+                                                someip_struct {
+                                                  field {
+                                                    field_name: "acga_f1"
+                                                    field_type { someip_primitive: UINT8 }
+                                                  }
+                                                  field {
+                                                    field_name: "acga_f2"
+                                                    field_type { someip_primitive: UINT8 }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                  field {
+                                    field_name: "ac_f8"
+                                    field_type {
+                                      someip_struct {
+                                        field {
+                                          field_name: "ach_f1"
+                                          field_type { someip_primitive: UINT8 }
+                                        }
+                                        field {
+                                          field_name: "ach_f2"
+                                          field_type {
+                                            someip_array {
+                                              # Max size 2, fixed
+                                              length_field_size: ONE
+                                              array_type { someip_primitive: FLOAT32 }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+         response_payload_mapping {}
+        }
+        method {
+          procedure: "StartSimulatedDistributionOutflowTest"
+          method_id: 5002
+          request_payload_mapping {
+            length_field_size: ZERO
+            field {
+              field_name: "message_count"
+              field_type { someip_primitive: UINT32 }
+            }
+            field {
+              field_name: "message_id"
+              field_type {
+                someip_array {
+                  # Max size 10, fixed
+                  length_field_size: ONE
+                  array_type { someip_primitive: UINT32 }
+                }
+              }
+            }
+            field {
+              field_name: "probability"
+              field_type {
+                someip_array {
+                  # Max size 10, fixed
+                  length_field_size: ONE
+                  array_type { someip_primitive: FLOAT32 }
+                }
+              }
+            }
+          }
+          response_payload_mapping {}
+        }
+        method {
+          procedure: "StartGroupMessageBenchmark"
+          method_id: 5003
+          request_payload_mapping {
+            field {
+              field_name: "message_count"
+              field_type { someip_primitive: UINT32 }
+            }
+            field {
+              field_name: "use_group_message"
+              field_type { someip_primitive: BOOL }
+            }
+          }
+          response_payload_mapping {}
+        }
+        method {
+          procedure: "StartInflowTest"
+          method_id: 6000
+          request_payload_mapping {}
+          response_payload_mapping {}
+        }
+        method {
+          procedure: "Stop"
+          method_id: 7000
+          request_payload_mapping {}
+          response_payload_mapping {}
+        }
+      }
+    }
+    instance_impl {
+      offered_event {
+        group_id: 0x9610
+        event_id: 0x8610
+        simple_event {
+          sdv_unit_type {
+            package_name: "com.android.sdv.someip"
+            service_bundle_name: "SomeIpBroker"
+            type_name: "RawBytesPayload"
+          }
+          topic: 1
+          type_definition {
+            length_field_size: ZERO
+            field {
+              field_name: "payload"
+              field_type {
+                someip_array{
+                  length_field_size: FOUR
+                  array_type { someip_primitive: UINT8 }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    instance_impl {
+      offered_event {
+        group_id: 0x9611
+        event_id: 0x8611
+        simple_event {
+          sdv_unit_type {
+            package_name: "com.android.sdv.someip"
+            service_bundle_name: "SomeIpBroker"
+            type_name: "DeepNestedStruct"
+          }
+          topic: 2
+          type_definition {
+              field {
+                field_name: "data"
+                field_type {
+                  someip_struct {
+                    field {
+                      field_name: "a_f1"
+                      field_type {
+                        someip_struct {
+                          field {
+                            field_name: "aa_f1"
+                            field_type { someip_primitive: UINT8 }
+                          }
+                          field {
+                            field_name: "aa_f2"
+                            field_type {
+                              someip_array {
+                                # Max count is 31
+                                length_field_size: ONE
+                                array_type { someip_primitive: UINT8 }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                    field {
+                      field_name: "a_f2"
+                      field_type {
+                        someip_struct {
+                          field {
+                            field_name: "ab_f1"
+                            field_type { someip_primitive: UINT8 }
+                          }
+                          field {
+                            field_name: "ab_f2"
+                            field_type { someip_primitive: UINT8 }
+                          }
+                          field {
+                            field_name: "ab_f3"
+                            field_type { someip_primitive: UINT8 }
+                          }
+                        }
+                      }
+                    }
+                    field {
+                      field_name: "a_f3"
+                      field_type { someip_primitive: UINT8 }
+                    }
+                    field {
+                      field_name: "a_f4"
+                      field_type { someip_primitive: UINT8 }
+                    }
+                    field {
+                      field_name: "a_f5"
+                      field_type { someip_primitive: UINT32 }
+                    }
+                    field {
+                      field_name: "a_f6"
+                      field_type { someip_primitive: UINT8 }
+                    }
+                    field {
+                      field_name: "a_f7"
+                      field_type { someip_primitive: UINT8 }
+                    }
+                    field {
+                      field_name: "a_f8"
+                      field_type {
+                        someip_array {
+                          # Max count is 64
+                          length_field_size: TWO
+                          array_type {
+                            someip_struct {
+                              field {
+                                field_name: "ac_f1"
+                                field_type {
+                                  someip_struct {
+                                    field {
+                                      field_name: "aca_f1"
+                                      field_type {
+                                        # Max count is 3, fixed
+                                        someip_array {
+                                          length_field_size: ONE
+                                          array_type { someip_primitive: FLOAT32 }
+                                        }
+                                       }
+                                    }
+                                    field {
+                                      field_name: "aca_f2"
+                                      field_type { someip_primitive: FLOAT32 }
+                                    }
+                                    field {
+                                      field_name: "aca_f3"
+                                      field_type {
+                                        # Max count is 6, fixed
+                                        someip_array {
+                                          length_field_size: ONE
+                                          array_type { someip_primitive: FLOAT32 }
+                                        }
+                                      }
+                                    }
+                                    field {
+                                      field_name: "aca_f4"
+                                      field_type { someip_primitive: UINT8 }
+                                    }
+                                    field {
+                                      field_name: "aca_f5"
+                                      field_type { someip_primitive: FLOAT32 }
+                                    }
+                                  }
+                                }
+                              }
+                              field {
+                                field_name: "ac_f2"
+                                field_type {
+                                  someip_struct {
+                                    field {
+                                      field_name: "acb_f1"
+                                      field_type { someip_primitive: UINT32 }
+                                    }
+                                    field {
+                                      field_name: "acb_f2"
+                                      field_type { someip_primitive: UINT32 }
+                                    }
+                                    field {
+                                      field_name: "acb_f3"
+                                      field_type { someip_primitive: UINT8 }
+                                    }
+                                    field {
+                                      field_name: "acb_f4"
+                                      field_type { someip_primitive: UINT32 }
+                                    }
+                                    field {
+                                      field_name: "acb_f5"
+                                      field_type { someip_primitive: UINT8 }
+                                    }
+                                    field {
+                                      field_name: "acb_f6"
+                                      field_type { someip_primitive: UINT8 }
+                                    }
+                                    field {
+                                      field_name: "acb_f7"
+                                      field_type {
+                                        someip_array {
+                                          # Max count is 12
+                                          length_field_size: ONE
+                                          array_type {
+                                            someip_struct {
+                                              field {
+                                                field_name: "acba_f1"
+                                                field_type { someip_primitive: UINT32 }
+                                              }
+                                              field {
+                                                field_name: "acba_f2"
+                                                field_type { someip_primitive: UINT32 }
+                                              }
+                                              field {
+                                                field_name: "acba_f3"
+                                                field_type { someip_primitive: UINT8 }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                              field {
+                                field_name: "ac_f3"
+                                field_type {
+                                  someip_struct {
+                                    field {
+                                      field_name: "acc_f1"
+                                      field_type {
+                                        # Max count is 2, fixed
+                                        someip_array {
+                                          length_field_size: ONE
+                                          array_type { someip_primitive: FLOAT32 }
+                                        }
+                                      }
+                                    }
+                                    field {
+                                      field_name: "acc_f2"
+                                      field_type {
+                                        # Max count is 3, fixed
+                                        someip_array {
+                                          length_field_size: ONE
+                                          array_type { someip_primitive: FLOAT32 }
+                                        }
+                                      }
+                                    }
+                                    field {
+                                      field_name: "acc_f3"
+                                      field_type { someip_primitive: FLOAT32 }
+                                    }
+                                    field {
+                                      field_name: "acc_f4"
+                                      field_type {
+                                        # Max count is 2, fixed
+                                        someip_array {
+                                          length_field_size: ONE
+                                          array_type { someip_primitive: FLOAT32 }
+                                        }
+                                      }
+                                    }
+                                    field {
+                                      field_name: "acc_f5"
+                                      field_type {
+                                        # Max count is 3, fixed
+                                        someip_array {
+                                          length_field_size: ONE
+                                          array_type { someip_primitive: FLOAT32 }
+                                        }
+                                      }
+                                    }
+                                    field {
+                                      field_name: "acc_f6"
+                                      field_type { someip_primitive: FLOAT32 }
+                                    }
+                                    field {
+                                      field_name: "acc_f7"
+                                      field_type { someip_primitive: UINT8 }
+                                    }
+                                  }
+                                }
+                              }
+                              field {
+                                field_name: "ac_f4"
+                                field_type {
+                                  someip_struct {
+                                    field {
+                                      field_name: "acd_f1"
+                                      field_type { someip_primitive: UINT8 }
+                                    }
+                                    field {
+                                      field_name: "acd_f2"
+                                      field_type { someip_primitive: UINT8 }
+                                    }
+                                    field {
+                                      field_name: "acd_f3"
+                                      field_type {
+                                        someip_array {
+                                          # Max count is 10
+                                          length_field_size: ONE
+                                          array_type {
+                                            someip_struct {
+                                              field {
+                                                field_name: "acda_f1"
+                                                field_type { someip_primitive: UINT8 }
+                                              }
+                                              field {
+                                                field_name: "acda_f2"
+                                                field_type { someip_primitive: UINT8 }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                              field {
+                                field_name: "ac_f5"
+                                field_type {
+                                  someip_struct {
+                                    field {
+                                      field_name: "ace_f1"
+                                      field_type {
+                                        # Max count is 3, fixed
+                                        someip_array {
+                                          length_field_size: ONE
+                                          array_type { someip_primitive: FLOAT32 }
+                                        }
+                                      }
+                                    }
+                                    field {
+                                      field_name: "ace_f2"
+                                      field_type {
+                                        # Max count is 3, fixed
+                                        someip_array {
+                                          length_field_size: ONE
+                                          array_type { someip_primitive: FLOAT32 }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                              field {
+                                field_name: "ac_f6"
+                                field_type {
+                                  someip_struct {
+                                    field {
+                                      field_name: "acf_f1"
+                                      field_type { someip_primitive: FLOAT32 }
+                                    }
+                                  }
+                                }
+                              }
+                              field {
+                                field_name: "ac_f7"
+                                field_type {
+                                  someip_struct {
+                                    field {
+                                      field_name: "acg_f1"
+                                      field_type { someip_primitive: UINT8 }
+                                    }
+                                    field {
+                                      field_name: "acg_f2"
+                                      field_type {
+                                        someip_array {
+                                          # Max size 4, fixed
+                                          length_field_size: ONE
+                                          array_type {
+                                            someip_struct {
+                                              field {
+                                                field_name: "acga_f1"
+                                                field_type { someip_primitive: UINT8 }
+                                              }
+                                              field {
+                                                field_name: "acga_f2"
+                                                field_type { someip_primitive: UINT8 }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                              field {
+                                field_name: "ac_f8"
+                                field_type {
+                                  someip_struct {
+                                    field {
+                                      field_name: "ach_f1"
+                                      field_type { someip_primitive: UINT8 }
+                                    }
+                                    field {
+                                      field_name: "ach_f2"
+                                      field_type {
+                                        someip_array {
+                                          # Max size 2, fixed
+                                          length_field_size: ONE
+                                          array_type { someip_primitive: FLOAT32 }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+          }
+        }
+      }
+    }
+    instance_impl {
+      offered_event {
+        group_id: 0x9612
+        event_id: 0x8612
+        simple_event {
+          sdv_unit_type {
+            package_name: "com.android.sdv.someip"
+            service_bundle_name: "SomeIpBroker"
+            type_name: "SinglePrimitiveField"
+          }
+          topic: 3 # "single-primitive-field"
+          type_definition {
+            length_field_size: ZERO
+            field {
+              field_name: "counter"
+              field_type { someip_primitive: UINT64 }
+            }
+          }
+        }
+      }
+    }
+    instance_impl {
+      offered_event {
+        group_id: 0x9613
+        event_id: 0x8613
+        simple_event {
+          sdv_unit_type {
+            package_name: "com.android.sdv.someip"
+            service_bundle_name: "SomeIpBroker"
+            type_name: "SeveralPrimitiveFields"
+          }
+          topic: 4 # "several-primitive-fields"
+          type_definition {
+            length_field_size: ZERO
+            field {
+              field_name: "counter"
+              field_type { someip_primitive: UINT64 }
+            }
+            field {
+              field_name: "payload_a"
+              field_type { someip_primitive: INT64 }
+            }
+            field {
+              field_name: "payload_b"
+              field_type { someip_primitive: INT64 }
+            }
+            field {
+              field_name: "payload_c"
+              field_type { someip_primitive: INT64 }
+            }
+            field {
+              field_name: "payload_d"
+              field_type { someip_primitive: INT64 }
+            }
+          }
+        }
+      }
+    }
+    instance_impl {
+      offered_event {
+        group_id: 0x9614
+        event_id: 0x8614
+        simple_event {
+          sdv_unit_type {
+            package_name: "com.android.sdv.someip"
+            service_bundle_name: "SomeIpBroker"
+            type_name: "MultiplePrimitiveFields"
+          }
+          topic: 5 # "multiple-primitive-fields"
+          type_definition {
+            length_field_size: ZERO
+            field {
+              field_name: "counter"
+              field_type { someip_primitive: UINT64 }
+            }
+            field {
+              field_name: "payload_a"
+              field_type { someip_primitive: INT64 }
+            }
+            field {
+              field_name: "payload_b"
+              field_type { someip_primitive: INT64 }
+            }
+            field {
+              field_name: "payload_c"
+              field_type { someip_primitive: INT64 }
+            }
+            field {
+              field_name: "payload_d"
+              field_type { someip_primitive: INT64 }
+            }
+            field {
+              field_name: "payload_e"
+              field_type { someip_primitive: INT64 }
+            }
+            field {
+              field_name: "payload_f"
+              field_type { someip_primitive: INT64 }
+            }
+            field {
+              field_name: "payload_g"
+              field_type { someip_primitive: INT64 }
+            }
+            field {
+              field_name: "payload_h"
+              field_type { someip_primitive: INT64 }
+            }
+            field {
+              field_name: "payload_i"
+              field_type { someip_primitive: INT64 }
+            }
+            field {
+              field_name: "payload_j"
+              field_type { someip_primitive: INT64 }
+            }
+            field {
+              field_name: "payload_k"
+              field_type { someip_primitive: INT64 }
+            }
+          }
+        }
+      }
+    }
+    instance_impl {
+      offered_event {
+        group_id: 0x9615
+        event_id: 0x8615
+        simple_event {
+          sdv_unit_type {
+            package_name: "com.android.sdv.someip"
+            service_bundle_name: "SomeIpBroker"
+            type_name: "MixedFieldsSmall"
+          }
+          topic: 6 # "mixed-fields-small"
+          type_definition {
+            length_field_size: ZERO
+            field {
+              field_name: "counter"
+              field_type { someip_primitive: UINT64 }
+            }
+            field {
+              field_name: "payload_a"
+              field_type { someip_primitive: INT64 }
+            }
+            field {
+              field_name: "payload_b"
+              field_type { someip_primitive: INT64 }
+            }
+            field {
+              field_name: "payload_c"
+              field_type { someip_primitive: INT64 }
+            }
+            field {
+              field_name: "payload_d"
+              field_type { someip_primitive: INT64 }
+            }
+            field {
+              field_name: "payload_e"
+              field_type {
+                someip_array {
+                  length_field_size: TWO # 40 elements of INT64 (320 bytes)
+                  array_type { someip_primitive: INT64 }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    instance_impl {
+      offered_event {
+        group_id: 0x9616
+        event_id: 0x8616
+        simple_event {
+          sdv_unit_type {
+            package_name: "com.android.sdv.someip"
+            service_bundle_name: "SomeIpBroker"
+            type_name: "MixedFieldsMedium"
+          }
+          topic: 7 # "mixed-fields-medium"
+          type_definition {
+            length_field_size: ZERO
+            field {
+              field_name: "counter"
+              field_type { someip_primitive: UINT64 }
+            }
+            field {
+              field_name: "payload_a"
+              field_type { someip_primitive: INT64 }
+            }
+            field {
+              field_name: "payload_b"
+              field_type { someip_primitive: INT64 }
+            }
+            field {
+              field_name: "payload_c"
+              field_type { someip_primitive: INT64 }
+            }
+            field {
+              field_name: "payload_d"
+              field_type { someip_primitive: INT64 }
+            }
+            field {
+              field_name: "payload_e"
+              field_type {
+                someip_array {
+                  length_field_size: TWO # 40 elements of INT64 (320 bytes)
+                  array_type { someip_primitive: INT64 }
+                }
+              }
+            }
+            field {
+              field_name: "payload_f"
+              field_type {
+                someip_array {
+                  length_field_size: TWO # 64 elements of INT64 (512 bytes)
+                  array_type { someip_primitive: INT64 }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    instance_impl {
+      offered_event {
+        group_id: 0x9617
+        event_id: 0x8617
+        simple_event {
+          sdv_unit_type {
+            package_name: "com.android.sdv.someip"
+            service_bundle_name: "SomeIpBroker"
+            type_name: "MixedFieldsLarge"
+          }
+          topic: 8 # "mixed-fields-large"
+          type_definition {
+            length_field_size: ZERO
+            field {
+              field_name: "counter"
+              field_type { someip_primitive: UINT64 }
+            }
+            field {
+              field_name: "payload_a"
+              field_type { someip_primitive: INT64 }
+            }
+            field {
+              field_name: "payload_b"
+              field_type { someip_primitive: INT64 }
+            }
+            field {
+              field_name: "payload_c"
+              field_type { someip_primitive: INT64 }
+            }
+            field {
+              field_name: "payload_d"
+              field_type { someip_primitive: INT64 }
+            }
+            field {
+              field_name: "payload_e"
+              field_type {
+                someip_array {
+                  length_field_size: TWO # 40 elements of INT64 (320 bytes)
+                  array_type { someip_primitive: INT64 }
+                }
+              }
+            }
+            field {
+              field_name: "payload_f"
+              field_type {
+                someip_array {
+                  length_field_size: TWO # 64 elements of INT64 (512 bytes)
+                  array_type { someip_primitive: INT64 }
+                }
+              }
+            }
+            field {
+              field_name: "payload_g"
+              field_type {
+                someip_array {
+                  length_field_size: TWO # 1000 elements of INT64 (8000 bytes)
+                  array_type { someip_primitive: INT64 }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    instance_impl {
+      offered_event {
+        group_id: 0x9618
+        event_id: 0x8618
+        simple_event {
+          sdv_unit_type {
+            package_name: "com.android.sdv.someip"
+            service_bundle_name: "SomeIpBroker"
+            type_name: "MixedFieldsHuge"
+          }
+          topic: 9 # "mixed-fields-huge"
+          type_definition {
+            length_field_size: ZERO
+            field {
+              field_name: "counter"
+              field_type { someip_primitive: UINT64 }
+            }
+            field {
+              field_name: "payload_a"
+              field_type { someip_primitive: INT64 }
+            }
+            field {
+              field_name: "payload_b"
+              field_type { someip_primitive: INT64 }
+            }
+            field {
+              field_name: "payload_c"
+              field_type { someip_primitive: INT64 }
+            }
+            field {
+              field_name: "payload_d"
+              field_type { someip_primitive: INT64 }
+            }
+            field {
+              field_name: "payload_e"
+              field_type {
+                someip_array {
+                  length_field_size: TWO # 40 elements of INT64 (320 bytes)
+                  array_type { someip_primitive: INT64 }
+                }
+              }
+            }
+            field {
+              field_name: "payload_f"
+              field_type {
+                someip_array {
+                  length_field_size: TWO # 64 elements of INT64 (512 bytes)
+                  array_type { someip_primitive: INT64 }
+                }
+              }
+            }
+            field {
+              field_name: "payload_g"
+              field_type {
+                someip_array {
+                  length_field_size: TWO # 1000 elements of INT64 (8000 bytes)
+                  array_type { someip_primitive: INT64 }
+                }
+              }
+            }
+            field {
+              field_name: "payload_h"
+              field_type {
+                someip_array {
+                  length_field_size: FOUR # 10000 elements of INT64 (80000 bytes)
+                  array_type { someip_primitive: INT64 }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    instance_impl {
+      offered_event {
+        group_id: 0x9623
+        event_id: 0x8623
+        group_event {
+          type_definition {
+            field {
+              field_name: "wheelDirectionFRValueState"
+              field_type {
+                someip_primitive: UINT8
+              }
+            }
+            field {
+              field_name: "wheelDirectionFR"
+              field_type {
+                someip_primitive: UINT8
+              }
+            }
+            field {
+              field_name: "wheelDirectionFRTimestamp"
+              field_type {
+                someip_primitive: UINT32
+              }
+            }
+            field {
+              field_name: "wheelDirectionFLValueState"
+              field_type {
+                someip_primitive: UINT8
+              }
+            }
+            field {
+              field_name: "wheelDirectionFL"
+              field_type {
+                someip_primitive: UINT8
+              }
+            }
+            field {
+              field_name: "wheelDirectionFLTimestamp"
+              field_type {
+                someip_primitive: UINT32
+              }
+            }
+            field {
+              field_name: "wheelDirectionRRValueState"
+              field_type {
+                someip_primitive: UINT8
+              }
+            }
+            field {
+              field_name: "wheelDirectionRR"
+              field_type {
+                someip_primitive: UINT8
+              }
+            }
+            field {
+              field_name: "wheelDirectionRRTimestamp"
+              field_type {
+                someip_primitive: UINT32
+              }
+            }
+            field {
+              field_name: "wheelDirectionRLValueState"
+              field_type {
+                someip_primitive: UINT8
+              }
+            }
+            field {
+              field_name: "wheelDirectionRL"
+              field_type {
+                someip_primitive: UINT8
+              }
+            }
+            field {
+              field_name: "wheelDirectionRLTimestamp"
+              field_type {
+                someip_primitive: UINT32
+              }
+            }
+            field {
+              field_name: "wheelSpeedFRValueState"
+              field_type {
+                someip_primitive: UINT8
+              }
+            }
+            field {
+              field_name: "wheelSpeedFR"
+              field_type {
+                someip_primitive: FLOAT32
+              }
+            }
+            field {
+              field_name: "wheelSpeedFRTimestamp"
+              field_type {
+                someip_primitive: UINT32
+              }
+            }
+            field {
+              field_name: "wheelSpeedFLValueState"
+              field_type {
+                someip_primitive: UINT8
+              }
+            }
+            field {
+              field_name: "wheelSpeedFL"
+              field_type {
+                someip_primitive: FLOAT32
+              }
+            }
+            field {
+              field_name: "wheelSpeedFLTimestamp"
+              field_type {
+                someip_primitive: UINT32
+              }
+            }
+            field {
+              field_name: "wheelSpeedRRValueState"
+              field_type {
+                someip_primitive: UINT8
+              }
+            }
+            field {
+              field_name: "wheelSpeedRR"
+              field_type {
+                someip_primitive: FLOAT32
+              }
+            }
+            field {
+              field_name: "wheelSpeedRRTimestamp"
+              field_type {
+                someip_primitive: UINT32
+              }
+            }
+            field {
+              field_name: "wheelSpeedRLValueState"
+              field_type {
+                someip_primitive: UINT8
+              }
+            }
+            field {
+              field_name: "wheelSpeedRL"
+              field_type {
+                someip_primitive: FLOAT32
+              }
+            }
+            field {
+              field_name: "wheelSpeedRLTimestamp"
+              field_type {
+                someip_primitive: UINT32
+              }
+            }
+            field {
+              field_name: "wheelTopFRValueState"
+              field_type {
+                someip_primitive: UINT8
+              }
+            }
+            field {
+              field_name: "wheelTopFR"
+              field_type {
+                someip_primitive: UINT8
+              }
+            }
+            field {
+              field_name: "wheelTopFRTimestamp"
+              field_type {
+                someip_primitive: UINT32
+              }
+            }
+            field {
+              field_name: "wheelTopFLValueState"
+              field_type {
+                someip_primitive: UINT8
+              }
+            }
+            field {
+              field_name: "wheelTopFL"
+              field_type {
+                someip_primitive: UINT8
+              }
+            }
+            field {
+              field_name: "wheelTopFLTimestamp"
+              field_type {
+                someip_primitive: UINT32
+              }
+            }
+            field {
+              field_name: "wheelTopRRValueState"
+              field_type {
+                someip_primitive: UINT8
+              }
+            }
+            field {
+              field_name: "wheelTopRR"
+              field_type {
+                someip_primitive: UINT8
+              }
+            }
+            field {
+              field_name: "wheelTopRRTimestamp"
+              field_type {
+                someip_primitive: UINT32
+              }
+            }
+            field {
+              field_name: "wheelTopRLValueState"
+              field_type {
+                someip_primitive: UINT8
+              }
+            }
+            field {
+              field_name: "wheelTopRL"
+              field_type {
+                someip_primitive: UINT8
+              }
+            }
+            field {
+              field_name: "wheelTopRLTimestamp"
+              field_type {
+                someip_primitive: UINT32
+              }
+            }
+          }
+          event_part {
+            sdv_unit_type {
+              package_name: "com.android.sdv.someip"
+              service_bundle_name: "SomeIpBroker"
+              type_name: "WheelDirectionTimestamped"
+            }
+            topic: 13
+            field_name_mapping {
+              key: "wheelDirectionFR"
+              value: "value"
+            }
+            field_name_mapping {
+              key: "wheelDirectionFRValueState"
+              value: "value_state"
+            }
+            field_name_mapping {
+              key: "wheelDirectionFRTimestamp"
+              value: "timestamp"
+            }
+          }
+          event_part {
+            sdv_unit_type {
+              package_name: "com.android.sdv.someip"
+              service_bundle_name: "SomeIpBroker"
+              type_name: "WheelDirectionTimestamped"
+            }
+            topic: 14
+            field_name_mapping {
+              key: "wheelDirectionFL"
+              value: "value"
+            }
+            field_name_mapping {
+              key: "wheelDirectionFLValueState"
+              value: "value_state"
+            }
+            field_name_mapping {
+              key: "wheelDirectionFLTimestamp"
+              value: "timestamp"
+            }
+          }
+          event_part {
+            sdv_unit_type {
+              package_name: "com.android.sdv.someip"
+              service_bundle_name: "SomeIpBroker"
+              type_name: "WheelDirectionTimestamped"
+            }
+            topic: 15
+            field_name_mapping {
+              key: "wheelDirectionRR"
+              value: "value"
+            }
+            field_name_mapping {
+              key: "wheelDirectionRRValueState"
+              value: "value_state"
+            }
+            field_name_mapping {
+              key: "wheelDirectionRRTimestamp"
+              value: "timestamp"
+            }
+          }
+          event_part {
+            sdv_unit_type {
+              package_name: "com.android.sdv.someip"
+              service_bundle_name: "SomeIpBroker"
+              type_name: "WheelDirectionTimestamped"
+            }
+            topic: 16
+            field_name_mapping {
+              key: "wheelDirectionRL"
+              value: "value"
+            }
+            field_name_mapping {
+              key: "wheelDirectionRLValueState"
+              value: "value_state"
+            }
+            field_name_mapping {
+              key: "wheelDirectionRLTimestamp"
+              value: "timestamp"
+            }
+          }
+          event_part {
+            sdv_unit_type {
+              package_name: "com.android.sdv.someip"
+              service_bundle_name: "SomeIpBroker"
+              type_name: "WheelSpeedTimestamped"
+            }
+            topic: 17
+            field_name_mapping {
+              key: "wheelSpeedFR"
+              value: "value"
+            }
+            field_name_mapping {
+              key: "wheelSpeedFRValueState"
+              value: "value_state"
+            }
+            field_name_mapping {
+              key: "wheelSpeedFRTimestamp"
+              value: "timestamp"
+            }
+          }
+          event_part {
+            sdv_unit_type {
+              package_name: "com.android.sdv.someip"
+              service_bundle_name: "SomeIpBroker"
+              type_name: "WheelSpeedTimestamped"
+            }
+            topic: 18
+            field_name_mapping {
+              key: "wheelSpeedFL"
+              value: "value"
+            }
+            field_name_mapping {
+              key: "wheelSpeedFLValueState"
+              value: "value_state"
+            }
+            field_name_mapping {
+              key: "wheelSpeedFLTimestamp"
+              value: "timestamp"
+            }
+          }
+          event_part {
+            sdv_unit_type {
+              package_name: "com.android.sdv.someip"
+              service_bundle_name: "SomeIpBroker"
+              type_name: "WheelSpeedTimestamped"
+            }
+            topic: 19
+            field_name_mapping {
+              key: "wheelSpeedRR"
+              value: "value"
+            }
+            field_name_mapping {
+              key: "wheelSpeedRRValueState"
+              value: "value_state"
+            }
+            field_name_mapping {
+              key: "wheelSpeedRRTimestamp"
+              value: "timestamp"
+            }
+          }
+          event_part {
+            sdv_unit_type {
+              package_name: "com.android.sdv.someip"
+              service_bundle_name: "SomeIpBroker"
+              type_name: "WheelSpeedTimestamped"
+            }
+            topic: 20
+            field_name_mapping {
+              key: "wheelSpeedRL"
+              value: "value"
+            }
+            field_name_mapping {
+              key: "wheelSpeedRLValueState"
+              value: "value_state"
+            }
+            field_name_mapping {
+              key: "wheelSpeedRLTimestamp"
+              value: "timestamp"
+            }
+          }
+          event_part {
+            sdv_unit_type {
+              package_name: "com.android.sdv.someip"
+              service_bundle_name: "SomeIpBroker"
+              type_name: "WheelTopTimestamped"
+            }
+            topic: 21
+            field_name_mapping {
+              key: "wheelTopFR"
+              value: "value"
+            }
+            field_name_mapping {
+              key: "wheelTopFRValueState"
+              value: "value_state"
+            }
+            field_name_mapping {
+              key: "wheelTopFRTimestamp"
+              value: "timestamp"
+            }
+          }
+          event_part {
+            sdv_unit_type {
+              package_name: "com.android.sdv.someip"
+              service_bundle_name: "SomeIpBroker"
+              type_name: "WheelTopTimestamped"
+            }
+            topic: 22
+            field_name_mapping {
+              key: "wheelTopFL"
+              value: "value"
+            }
+            field_name_mapping {
+              key: "wheelTopFLValueState"
+              value: "value_state"
+            }
+            field_name_mapping {
+              key: "wheelTopFLTimestamp"
+              value: "timestamp"
+            }
+          }
+          event_part {
+            sdv_unit_type {
+              package_name: "com.android.sdv.someip"
+              service_bundle_name: "SomeIpBroker"
+              type_name: "WheelTopTimestamped"
+            }
+            topic: 23
+            field_name_mapping {
+              key: "wheelTopRR"
+              value: "value"
+            }
+            field_name_mapping {
+              key: "wheelTopRRValueState"
+              value: "value_state"
+            }
+            field_name_mapping {
+              key: "wheelTopRRTimestamp"
+              value: "timestamp"
+            }
+          }
+          event_part {
+            sdv_unit_type {
+              package_name: "com.android.sdv.someip"
+              service_bundle_name: "SomeIpBroker"
+              type_name: "WheelTopTimestamped"
+            }
+            topic: 24
+            field_name_mapping {
+              key: "wheelTopRL"
+              value: "value"
+            }
+            field_name_mapping {
+              key: "wheelTopRLValueState"
+              value: "value_state"
+            }
+            field_name_mapping {
+              key: "wheelTopRLTimestamp"
+              value: "timestamp"
+            }
+          }
+        }
+      }
+    }
+    instance_impl {
+      offered_event {
+        group_id: 0x9624
+        event_id: 0x8624
+        simple_event {
+          sdv_unit_type {
+            package_name: "com.android.sdv.someip"
+            service_bundle_name: "SomeIpBroker"
+            type_name: "CombinedWheelMessage"
+          }
+          topic: 25
+          type_definition {
+            length_field_size: ZERO
+            field { field_name: "wheelDirectionFRValueState" field_type { someip_primitive: UINT8 } }
+            field { field_name: "wheelDirectionFR" field_type { someip_primitive: UINT8 } }
+            field { field_name: "wheelDirectionFRTimestamp" field_type { someip_primitive: UINT32 } }
+            field { field_name: "wheelDirectionFLValueState" field_type { someip_primitive: UINT8 } }
+            field { field_name: "wheelDirectionFL" field_type { someip_primitive: UINT8 } }
+            field { field_name: "wheelDirectionFLTimestamp" field_type { someip_primitive: UINT32 } }
+            field { field_name: "wheelDirectionRRValueState" field_type { someip_primitive: UINT8 } }
+            field { field_name: "wheelDirectionRR" field_type { someip_primitive: UINT8 } }
+            field { field_name: "wheelDirectionRRTimestamp" field_type { someip_primitive: UINT32 } }
+            field { field_name: "wheelDirectionRLValueState" field_type { someip_primitive: UINT8 } }
+            field { field_name: "wheelDirectionRL" field_type { someip_primitive: UINT8 } }
+            field { field_name: "wheelDirectionRLTimestamp" field_type { someip_primitive: UINT32 } }
+            field { field_name: "wheelSpeedFRValueState" field_type { someip_primitive: UINT8 } }
+            field { field_name: "wheelSpeedFR" field_type { someip_primitive: FLOAT32 } }
+            field { field_name: "wheelSpeedFRTimestamp" field_type { someip_primitive: UINT32 } }
+            field { field_name: "wheelSpeedFLValueState" field_type { someip_primitive: UINT8 } }
+            field { field_name: "wheelSpeedFL" field_type { someip_primitive: FLOAT32 } }
+            field { field_name: "wheelSpeedFLTimestamp" field_type { someip_primitive: UINT32 } }
+            field { field_name: "wheelSpeedRRValueState" field_type { someip_primitive: UINT8 } }
+            field { field_name: "wheelSpeedRR" field_type { someip_primitive: FLOAT32 } }
+            field { field_name: "wheelSpeedRRTimestamp" field_type { someip_primitive: UINT32 } }
+            field { field_name: "wheelSpeedRLValueState" field_type { someip_primitive: UINT8 } }
+            field { field_name: "wheelSpeedRL" field_type { someip_primitive: FLOAT32 } }
+            field { field_name: "wheelSpeedRLTimestamp" field_type { someip_primitive: UINT32 } }
+            field { field_name: "wheelTopFRValueState" field_type { someip_primitive: UINT8 } }
+            field { field_name: "wheelTopFR" field_type { someip_primitive: UINT8 } }
+            field { field_name: "wheelTopFRTimestamp" field_type { someip_primitive: UINT32 } }
+            field { field_name: "wheelTopFLValueState" field_type { someip_primitive: UINT8 } }
+            field { field_name: "wheelTopFL" field_type { someip_primitive: UINT8 } }
+            field { field_name: "wheelTopFLTimestamp" field_type { someip_primitive: UINT32 } }
+            field { field_name: "wheelTopRRValueState" field_type { someip_primitive: UINT8 } }
+            field { field_name: "wheelTopRR" field_type { someip_primitive: UINT8 } }
+            field { field_name: "wheelTopRRTimestamp" field_type { someip_primitive: UINT32 } }
+            field { field_name: "wheelTopRLValueState" field_type { someip_primitive: UINT8 } }
+            field { field_name: "wheelTopRL" field_type { someip_primitive: UINT8 } }
+            field { field_name: "wheelTopRLTimestamp" field_type { someip_primitive: UINT32 } }
+          }
+        }
+      }
+    }
+  }
+}

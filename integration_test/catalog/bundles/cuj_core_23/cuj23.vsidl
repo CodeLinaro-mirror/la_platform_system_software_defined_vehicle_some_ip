@@ -1,0 +1,48 @@
+# Copyright (C) 2026 The Android Open Source Project
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#      http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+# proto-file: //system/software_defined_vehicle/vsidl/language/src/protos/sdv/vsidl/v1/syntax.proto
+# proto-message: VsidlEntry
+
+package: "com.android.sdv.sample.someip"
+
+# Service bundle `ServiceBundleCuj23Foo` publishes `Cuj23SdvPayload` and acts as a server for `Cuj23SdvInterface`
+service_bundle {
+    name: "ServiceBundleCuj23Foo"
+
+    server {
+        service: "Cuj23SdvInterface"
+        channel: "cuj23-sdv-interface"
+    }
+
+    publisher {
+        message: "Cuj23SdvPayload"
+        topic: "cuj23-sdv-payload"
+        capacity: 30
+    }
+}
+
+# Service bundle `ServiceBundleCuj23Bar` subscribes to `Cuj23SomeIpPayload` and acts as a client for `Cuj23SomeIpInterface`
+service_bundle {
+    name: "ServiceBundleCuj23Bar"
+
+    client {
+        service: "com.android.sdv.someip.Cuj23SomeIpInterface"
+        channel: "cuj23-some-ip-interface"
+    }
+
+    subscriber {
+        message: "com.android.sdv.someip.Cuj23SomeIpPayload"
+        topic: "cuj23-some-ip-payload"
+    }
+}

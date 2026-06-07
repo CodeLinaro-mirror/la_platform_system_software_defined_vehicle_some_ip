@@ -27,10 +27,10 @@ then run this command:
 ## Middleware generation
 
 This test depends on SOME/IP Vehicle Catalog definitions:
-`HeyServiceClient` from `core_services/samples/some_ip/catalog/integration_test/integration_test_system.vsidl`
+`HeyServiceClient` from `some_ip/integration_test/catalog/bundles/rpc/someip_server/test_client.vsidl`
 
 SOME/IP translation logic depends on the mapping in:
-`core_services/samples/some_ip/catalog/integration_test/counter_service_someip.vsidl`
+`some_ip/integration_test/catalog/mappings/hey_service_someip.vsidl`
 
 ## Test Server
 
