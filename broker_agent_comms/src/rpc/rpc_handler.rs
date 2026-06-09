@@ -34,17 +34,17 @@ use sdv_status_rs::SdvStatusCode;
 
 use google_sdv_someip::aidl::google::sdv::someip::SomeIpService::SomeIpService;
 
+use crate::agent::IAvailabilitySubscriber;
+use crate::agent::ServiceType;
 use crate::agent::protocol_mapping::RpcMethodMappingInfo;
 use crate::agent::protocol_mapping::SdvIdentifier;
 use crate::agent::protocol_mapping::SomeIpRpcMappingInfo;
 use crate::agent::protocol_mapping::SomeIpServiceInstanceInfo;
 use crate::agent::service_matcher::SomeIpServiceMap;
-use crate::agent::IAvailabilitySubscriber;
-use crate::agent::ServiceType;
 use crate::comms::ISdvCommsContext;
 use crate::comms::ISomeIpStackContext;
-use crate::rpc::config::{BrokerRpcClientInfo, BrokerSomeIpService, SdvRpcInterfaceInfo};
 use crate::rpc::RpcRequestCallback;
+use crate::rpc::config::{BrokerRpcClientInfo, BrokerSomeIpService, SdvRpcInterfaceInfo};
 use crate::translator::IBrokerTranslator;
 use crate::translator::TranslationMode;
 use crate::translator::{RpcMode, SomeIpDescriptorId};
@@ -76,7 +76,7 @@ pub(crate) trait IRpcHandler: Send + Sync {
 pub(crate) struct RpcHandler {
     sdv_comms: Arc<dyn ISdvCommsContext>,
     translator: Arc<dyn IBrokerTranslator>,
-    broker_rpc_client_map: Arc<DashMap<BrokerSomeIpService, BrokerRpcClientInfo>>,
+    broker_rpc_client_map: Arc<DashMap<BrokerSomeIpService, Arc<BrokerRpcClientInfo>>>,
     sdv_service_mappings: HashMap<SdvIdentifier, SdvRpcInterfaceInfo>,
     someip_service_mappings: SomeIpServiceMap<Vec<SomeIpRpcMappingInfo>>,
     connection_tasks: ConnectionTaskMap,
@@ -293,11 +293,11 @@ impl RpcHandler {
                             BrokerSomeIpService::from_someip_service(
                                 sdv_rpc_interface_info.someip_service_instance_info,
                             ),
-                            BrokerRpcClientInfo::new(
+                            Arc::new(BrokerRpcClientInfo::new(
                                 rpc_client,
                                 service_unit_definition.clone(),
                                 interface_methods,
-                            ),
+                            )),
                         );
 
                         if let Err(e) = someip_comms

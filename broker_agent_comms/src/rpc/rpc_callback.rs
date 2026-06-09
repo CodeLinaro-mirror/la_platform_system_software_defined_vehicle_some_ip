@@ -32,13 +32,13 @@ use crate::{
 };
 
 pub(crate) struct RpcRequestCallback {
-    broker_rpc_client_map: Arc<DashMap<BrokerSomeIpService, BrokerRpcClientInfo>>,
+    broker_rpc_client_map: Arc<DashMap<BrokerSomeIpService, Arc<BrokerRpcClientInfo>>>,
     translator: Arc<dyn IBrokerTranslator>,
 }
 
 impl RpcRequestCallback {
     pub(crate) fn create(
-        broker_rpc_client_map: Arc<DashMap<BrokerSomeIpService, BrokerRpcClientInfo>>,
+        broker_rpc_client_map: Arc<DashMap<BrokerSomeIpService, Arc<BrokerRpcClientInfo>>>,
         translator: Arc<dyn IBrokerTranslator>,
     ) -> Self {
         RpcRequestCallback { broker_rpc_client_map, translator }
@@ -55,17 +55,21 @@ impl IRpcRequestCallbackAsyncServer for RpcRequestCallback {
         method_id: u16,
         payload: &[u8],
     ) -> binder::Result<Vec<u8>> {
-        let Some(rpc_info) = self
+        // We clone the Arc to release the read lock on the dashmap immediately
+        let rpc_info = self
             .broker_rpc_client_map
             .get(&BrokerSomeIpService::from_someip_service(*someip_service))
-        else {
+            .map(|r| r.value().clone());
+
+        let Some(rpc_info) = rpc_info else {
             error!("Received RPC request for unknown service {someip_service:?}");
             return Err(StatusCode::UNKNOWN_ERROR.into());
         };
-        // We have to call the `Option::cloned`` method to avoid holding onto a reference inside the map
-        let Some(rpc_method_name) = rpc_info.value().interface_methods.get(&method_id).cloned()
-        else {
-            error!("Received RPC request for unknown method ID {method_id} on service {someip_service:?}");
+
+        let Some(rpc_method_name) = rpc_info.interface_methods.get(&method_id) else {
+            error!(
+                "Received RPC request for unknown method ID {method_id} on service {someip_service:?}"
+            );
             return Err(StatusCode::UNKNOWN_ERROR.into());
         };
         let descriptor_id = SomeIpDescriptorId::new_method_id(
@@ -77,7 +81,7 @@ impl IRpcRequestCallbackAsyncServer for RpcRequestCallback {
         let proto_format_data = self
             .translator
             .translate_from_someip_to_protobuf_rpc(
-                &rpc_info.value().service_unit_definition.get_unit_type(),
+                &rpc_info.service_unit_definition.get_unit_type(),
                 payload,
                 &descriptor_id,
             )
@@ -88,9 +92,8 @@ impl IRpcRequestCallbackAsyncServer for RpcRequestCallback {
             })?;
 
         let response = rpc_info
-            .value()
             .rpc_client
-            .unary_call(&rpc_method_name, proto_format_data.get_data())
+            .unary_call(rpc_method_name, proto_format_data.get_data())
             .await
             .map_err(|e| {
                 error!("Error communicating via RPC with SDV service: {e:?}");
@@ -99,8 +102,8 @@ impl IRpcRequestCallbackAsyncServer for RpcRequestCallback {
 
         self.translator
             .translate_from_protobuf_to_someip(
-                rpc_info.value().service_unit_definition.get_service_bundle_identity().get_fqin(),
-                &rpc_info.value().service_unit_definition.get_unit_type(),
+                rpc_info.service_unit_definition.get_service_bundle_identity().get_fqin(),
+                &rpc_info.service_unit_definition.get_unit_type(),
                 &response,
                 TranslationMode::RpcResponse(rpc_method_name.to_string()),
             )
