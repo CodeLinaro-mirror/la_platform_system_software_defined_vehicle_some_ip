@@ -23,6 +23,7 @@ use dashmap::DashMap;
 use log::warn;
 use mockall::automock;
 use tokio::sync::Mutex;
+use tokio::sync::mpsc;
 use tokio::sync::{MappedMutexGuard, MutexGuard};
 use tokio::time::{Duration, Instant, sleep};
 
@@ -216,6 +217,8 @@ impl IPubSubHandler for PubSubHandler {
             }
         });
 
+        let mut service_tasks = HashMap::new();
+
         while let Some(availability_message) = availability_subscriber.receive().await {
             match availability_message.service {
                 ServiceType::SDV(service_unit_definition) => {
@@ -236,23 +239,35 @@ impl IPubSubHandler for PubSubHandler {
                         // service has no events to handle
                         continue;
                     };
-                    let someip_comms_clone = Arc::clone(&someip_comms);
-                    let event_mapping_infos_clone = event_mapping_infos.clone();
-                    let broker_publisher_map_clone = self.broker_publisher_map.clone();
-                    let sdv_comms_clone = Arc::clone(&self.sdv_comms);
-                    let translator_clone = Arc::clone(&self.translator);
-                    tokio::spawn(async move {
-                        Self::handle_someip_service_availability(
-                            someip_comms_clone,
-                            someip_service,
-                            availability_message.available,
-                            event_mapping_infos_clone,
-                            broker_publisher_map_clone,
-                            sdv_comms_clone,
-                            translator_clone,
-                        )
-                        .await;
+                    let sender = service_tasks.entry(someip_service).or_insert_with(|| {
+                        let (tx, mut rx) = mpsc::unbounded_channel::<bool>();
+                        let someip_comms_clone = Arc::clone(&someip_comms);
+                        let event_mapping_infos_arc = Arc::new(event_mapping_infos.clone());
+                        let broker_publisher_map_clone = Arc::clone(&self.broker_publisher_map);
+                        let sdv_comms_clone = Arc::clone(&self.sdv_comms);
+                        let translator_clone = Arc::clone(&self.translator);
+                        tokio::spawn(async move {
+                            while let Some(available) = rx.recv().await {
+                                Self::handle_someip_service_availability(
+                                    Arc::clone(&someip_comms_clone),
+                                    someip_service,
+                                    available,
+                                    Arc::clone(&event_mapping_infos_arc),
+                                    Arc::clone(&broker_publisher_map_clone),
+                                    Arc::clone(&sdv_comms_clone),
+                                    Arc::clone(&translator_clone),
+                                )
+                                .await;
+                            }
+                        });
+                        tx
                     });
+                    if let Err(e) = sender.send(availability_message.available) {
+                        log::error!(
+                            "Failed to process availability update for SOMEIP service {:?}: {e:?}",
+                            someip_service
+                        );
+                    }
                 }
             }
         }
@@ -759,7 +774,7 @@ impl PubSubHandler {
         someip_comms: Arc<dyn ISomeIpStackContext>,
         someip_service: SomeIpService,
         available: bool,
-        event_mapping_infos: Vec<PubSubEventMappingInfo>,
+        event_mapping_infos: Arc<Vec<PubSubEventMappingInfo>>,
         broker_publisher_map: Arc<DashMap<SomeIpEventSubscriberInfo, BrokerPublisher>>,
         sdv_comms: Arc<dyn ISdvCommsContext>,
         translator: Arc<dyn IBrokerTranslator>,
@@ -767,7 +782,7 @@ impl PubSubHandler {
         if available {
             let mut event_infos_by_group_id: HashMap<u16, Vec<&PubSubEventMappingInfo>> =
                 HashMap::new();
-            for event_mapping_info in &event_mapping_infos {
+            for event_mapping_info in event_mapping_infos.iter() {
                 event_infos_by_group_id
                     .entry(event_mapping_info.eventgroup_id)
                     .or_default()
@@ -784,7 +799,7 @@ impl PubSubHandler {
             .await;
         } else {
             let mut events_by_group_id: HashMap<u16, Vec<u16>> = HashMap::new();
-            for event_mapping_info in &event_mapping_infos {
+            for event_mapping_info in event_mapping_infos.iter() {
                 events_by_group_id
                     .entry(event_mapping_info.eventgroup_id)
                     .or_default()
@@ -805,7 +820,7 @@ impl PubSubHandler {
             }
 
             // We keep calling the old unsubscribe API to maintain backward compatibility
-            for event_mapping_info in event_mapping_infos {
+            for event_mapping_info in event_mapping_infos.iter() {
                 if let Err(e) = someip_comms
                     .unsubscribe(
                         &someip_service,

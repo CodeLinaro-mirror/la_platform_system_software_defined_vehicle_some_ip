@@ -19,6 +19,7 @@ use sdv_comms::sd::ServiceUnitDefinition;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
@@ -134,6 +135,7 @@ impl IRpcHandler for RpcHandler {
         someip_comms: Arc<dyn ISomeIpStackContext>,
     ) -> anyhow::Result<()> {
         let broker_rpc_server_map = Arc::new(DashMap::new());
+        let mut service_tasks = HashMap::new();
 
         while let Some(availability_message) = availability_subscriber.receive().await {
             match availability_message.service {
@@ -152,23 +154,36 @@ impl IRpcHandler for RpcHandler {
                         // service has no RPC Interfaces to handle
                         continue;
                     };
-                    let someip_comms_clone = someip_comms.clone();
-                    let broker_rpc_server_map_clone = broker_rpc_server_map.clone();
-                    let someip_rpc_mapping_infos_clone = someip_rpc_mapping_infos.clone();
-                    let sdv_comms_clone = self.sdv_comms.clone();
-                    let translator_clone = self.translator.clone();
-                    tokio::spawn(async move {
-                        Self::handle_someip_service_availability(
-                            someip_comms_clone,
-                            someip_service,
-                            availability_message.available,
-                            broker_rpc_server_map_clone,
-                            someip_rpc_mapping_infos_clone,
-                            sdv_comms_clone,
-                            translator_clone,
-                        )
-                        .await;
+                    let sender = service_tasks.entry(someip_service).or_insert_with(|| {
+                        let (tx, mut rx) = mpsc::unbounded_channel::<bool>();
+                        let someip_comms_clone = Arc::clone(&someip_comms);
+                        let broker_rpc_server_map_clone = Arc::clone(&broker_rpc_server_map);
+                        let someip_rpc_mapping_infos_arc =
+                            Arc::new(someip_rpc_mapping_infos.clone());
+                        let sdv_comms_clone = Arc::clone(&self.sdv_comms);
+                        let translator_clone = Arc::clone(&self.translator);
+                        tokio::spawn(async move {
+                            while let Some(available) = rx.recv().await {
+                                Self::handle_someip_service_availability(
+                                    Arc::clone(&someip_comms_clone),
+                                    someip_service,
+                                    available,
+                                    Arc::clone(&broker_rpc_server_map_clone),
+                                    Arc::clone(&someip_rpc_mapping_infos_arc),
+                                    Arc::clone(&sdv_comms_clone),
+                                    Arc::clone(&translator_clone),
+                                )
+                                .await;
+                            }
+                        });
+                        tx
                     });
+                    if let Err(e) = sender.send(availability_message.available) {
+                        log::error!(
+                            "Failed to process availability update for SOMEIP service {:?}: {e:?}",
+                            someip_service
+                        );
+                    }
                 }
             }
         }
@@ -337,12 +352,12 @@ impl RpcHandler {
         someip_service: SomeIpService,
         available: bool,
         broker_rpc_server_map: Arc<DashMap<SomeIpService, Server>>,
-        someip_rpc_mapping_infos: Vec<SomeIpRpcMappingInfo>,
+        someip_rpc_mapping_infos: Arc<Vec<SomeIpRpcMappingInfo>>,
         sdv_comms: Arc<dyn ISdvCommsContext>,
         translator: Arc<dyn IBrokerTranslator>,
     ) {
         if available {
-            for someip_rpc_mapping_info in &someip_rpc_mapping_infos {
+            for someip_rpc_mapping_info in someip_rpc_mapping_infos.iter() {
                 Self::handle_someip_rpc_mapping_info(
                     &someip_comms,
                     &someip_service,
