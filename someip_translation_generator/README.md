@@ -32,7 +32,7 @@ The purpose of this tool is to generate the tranlation code for known SOME/IP me
 
 The code generator creates a single rust file, containing code that can translate the known message types.
 
-This file can be used to create a library, such as the dynamic library in the sample under `core_services/samples/some_ip/known_types/translator_lib`, where the `conversions.rs` has been generated using this tool and is used to compile the shared library `liboem_translate_known_types` used in the `core_services/samples/some_ip/config/broker_apex/Android.bp` sample. Note that in such a case, where a dynamic library is included in an apex, a corresponding `linker_config` needs to be specified that allows dynamically linking against the library (see the sample `core_services/samples/some_ip/config/broker_apex/Android.bp`).
+This file can be used to create a library. Note that in a case where a dynamic library is included in an apex, a corresponding `linker_config` needs to be specified that allows dynamically linking against the library (see the sample `samples/some_ip/config/broker_apex/Android.bp`).
 
 ### Modes
 
