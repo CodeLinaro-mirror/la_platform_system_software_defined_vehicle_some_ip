@@ -15,7 +15,7 @@
 # CUJ_CORE_23 SOME/IP sample
 
 Sample of 2 SDV services that communicate with an external SOME/IP service, with
-proper ACL policies.
+proper authorization policies.
 
 ## Build
 
