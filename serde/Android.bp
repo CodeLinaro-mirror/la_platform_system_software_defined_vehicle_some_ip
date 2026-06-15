@@ -41,7 +41,6 @@ rust_defaults {
     edition: "2021",
     lints: "android",
     clippy_lints: "android",
-    system_ext_specific: true,
 }
 
 rust_library {

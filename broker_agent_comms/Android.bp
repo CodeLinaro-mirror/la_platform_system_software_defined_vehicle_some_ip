@@ -71,13 +71,12 @@ rust_defaults {
     ],
     srcs: ["src/main.rs"],
     ld_flags: ["-Wl,--no-as-needed"],
-    system_ext_specific: true,
 }
 
 rust_binary {
     name: "sdv_someip_broker_agent_comms",
     defaults: ["sdv_someip_broker_agent_comms@rust_defaults"],
-    vintf_fragments: [":sdv_someip_broker_agent_vintf_fragments"],
+    vintf_fragment_modules: ["google.sdv.someip_load_indicators.xml"],
     // Static linking rlibs to avoid symbol conflicts
     prefer_rlib: true,
 }
