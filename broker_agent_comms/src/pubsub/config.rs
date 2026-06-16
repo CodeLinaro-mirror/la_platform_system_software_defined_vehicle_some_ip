@@ -13,6 +13,8 @@
 // limitations under the License.
 
 use sdv_comms::sd::ServiceUnitDefinition;
+use std::sync::Arc;
+use std::sync::atomic::AtomicU32;
 use tokio::sync::Mutex;
 
 use sdv_comms::dt::Publisher;
@@ -150,7 +152,7 @@ pub(crate) struct BrokerMultipubSubscriberInfo {
     // Size of the message for this publication
     pub message_size: usize,
     // Current count of publishers of this publication
-    pub publisher_count: u32,
+    pub publisher_count: AtomicU32,
 }
 
 pub(crate) struct BrokerSoaSubscriberInfo {
@@ -168,7 +170,7 @@ pub(crate) struct BrokerSoaSubscriberInfo {
     // Size of the message for this publication
     pub message_size: usize,
     // Current count of publishers of this publication
-    pub publisher_count: u32,
+    pub publisher_count: AtomicU32,
 }
 
 pub(crate) struct BrokerSubscriberInfo {
@@ -214,13 +216,13 @@ impl SomeIpEventSubscriberInfo {
     }
 }
 
-pub(crate) enum PollableSubscriber<'a> {
-    Single(&'a BrokerSubscriberInfo),
-    MultiPub(&'a BrokerMultipubSubscriberInfo),
-    Soa(&'a BrokerSoaSubscriberInfo),
+pub(crate) enum PollableSubscriber {
+    Single(Arc<BrokerSubscriberInfo>),
+    MultiPub(Arc<BrokerMultipubSubscriberInfo>),
+    Soa(Arc<BrokerSoaSubscriberInfo>),
 }
 
-impl PollableSubscriber<'_> {
+impl PollableSubscriber {
     pub(crate) fn message_size(&self) -> usize {
         match self {
             PollableSubscriber::Single(info) => info.message_size,

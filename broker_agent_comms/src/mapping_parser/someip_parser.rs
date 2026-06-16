@@ -26,10 +26,10 @@ use vsidl_v1::someip::some_ip_mapping::some_ip_instance_implementation::Event;
 use vsidl_v1::someip::some_ip_mapping::some_ip_instance_implementation::Interface_type as SomeIpInterfaceType;
 use vsidl_v1::someip::some_ip_mapping::some_ip_instance_implementation::RpcInterface as SomeIpRpcInterface;
 
-use vsidl_v1::someip::some_ip_mapping::some_ip_instance_implementation::event::simple_event::MessageTranslationMode as VsidlMessageTranslationMode;
 use vsidl_v1::someip::some_ip_mapping::some_ip_instance_implementation::event::Event_type;
 use vsidl_v1::someip::some_ip_mapping::some_ip_instance_implementation::event::GroupEvent;
 use vsidl_v1::someip::some_ip_mapping::some_ip_instance_implementation::event::SimpleEvent;
+use vsidl_v1::someip::some_ip_mapping::some_ip_instance_implementation::event::simple_event::MessageTranslationMode as VsidlMessageTranslationMode;
 
 use vsidl_v1::someip::some_ip_mapping::SomeIpInstanceMapping;
 use vsidl_v1::someip::some_ip_mapping::SomeIpServiceMapping as VsidlSomeIpServiceMapping;
@@ -80,7 +80,10 @@ impl SomeIpServiceMappingParser {
             let mut event_infos = Vec::new();
             for instance_impl in &someip_service_mapping.instance_impl {
                 let Some(ref implementation) = instance_impl.interface_type else {
-                    error!("Error processing a SOME/IP Instance implementation, missing interface_type for service ID {}", someip_service.service_id);
+                    error!(
+                        "Error processing a SOME/IP Instance implementation, missing interface_type for service ID {}",
+                        someip_service.service_id
+                    );
                     continue;
                 };
                 match implementation {
@@ -88,7 +91,12 @@ impl SomeIpServiceMappingParser {
                         let Some(channel) =
                             &instance.sdv_service_unit_parameterization.get(&rpc.service_unit)
                         else {
-                            error!("Error processing a SOME/IP RPC interface implementation, unknown service unit key {} for service ID {}, instance ID {}", &rpc.service_unit, someip_service.service_id, someip_service.instance_id);
+                            error!(
+                                "Error processing a SOME/IP RPC interface implementation, unknown service unit key {} for service ID {}, instance ID {}",
+                                &rpc.service_unit,
+                                someip_service.service_id,
+                                someip_service.instance_id
+                            );
                             continue;
                         };
                         if let Some(rpc_mapping) = self.process_someip_rpc(
@@ -111,7 +119,10 @@ impl SomeIpServiceMappingParser {
                         }
                     }
                     _ => {
-                        error!("Error processing a SOME/IP Instance implementation, unknown interface_type for service ID {}", someip_service.service_id);
+                        error!(
+                            "Error processing a SOME/IP Instance implementation, unknown interface_type for service ID {}",
+                            someip_service.service_id
+                        );
                     }
                 }
             }
@@ -125,7 +136,10 @@ impl SomeIpServiceMappingParser {
                     rpc_infos,
                 });
             } else {
-                error!("SOME/IP service with ID {} does not declare any RPC interface or event! Skipping mapping", someip_service.service_id);
+                error!(
+                    "SOME/IP service with ID {} does not declare any RPC interface or event! Skipping mapping",
+                    someip_service.service_id
+                );
             }
         }
         someip_service_instance_mappings
@@ -146,7 +160,10 @@ impl SomeIpServiceMappingParser {
             .set_unit_type_name(&rpc_interface.sdv_unit_type.type_name)
             .build()
         else {
-            error!("Encountered error while building Unit Type object for SOME/IP service mapping, unit type {:?}", rpc_interface.sdv_unit_type);
+            error!(
+                "Encountered error while building Unit Type object for SOME/IP service mapping, unit type {:?}",
+                rpc_interface.sdv_unit_type
+            );
             return None;
         };
 
@@ -155,14 +172,16 @@ impl SomeIpServiceMappingParser {
         for rpc_method in &rpc_interface.method {
             let Ok(method_id) = u16::try_from(rpc_method.method_id) else {
                 error!(
-                    "Error processing a SOME/IP RPC interface, method ID {} in service ID {} out of bounds, skipping", rpc_method.method_id, service_id
+                    "Error processing a SOME/IP RPC interface, method ID {} in service ID {} out of bounds, skipping",
+                    rpc_method.method_id, service_id
                 );
                 continue;
             };
             let prev_value = seen_methods.get(&rpc_method.procedure);
             if prev_value.is_some() {
                 error!(
-                    "Error processing a SOME/IP RPC interface, SDV procedure name mapping {} in service ID {} already defined, skipping duplicate definition", &rpc_method.procedure, service_id,
+                    "Error processing a SOME/IP RPC interface, SDV procedure name mapping {} in service ID {} already defined, skipping duplicate definition",
+                    &rpc_method.procedure, service_id,
                 );
                 continue;
             }
@@ -185,10 +204,14 @@ impl SomeIpServiceMappingParser {
                 }
                 (request_result, response_result) => {
                     if let Err(e) = request_result {
-                        error!("Error processing SOME/IP type definition for request parameter in service ID {service_id} and method ID {method_id}, {e:?}");
+                        error!(
+                            "Error processing SOME/IP type definition for request parameter in service ID {service_id} and method ID {method_id}, {e:?}"
+                        );
                     }
                     if let Err(e) = response_result {
-                        error!("Error processing SOME/IP type definition for response parameter in service ID {service_id} and method ID {method_id}, {e:?}");
+                        error!(
+                            "Error processing SOME/IP type definition for response parameter in service ID {service_id} and method ID {method_id}, {e:?}"
+                        );
                     }
                     continue;
                 }
@@ -222,19 +245,23 @@ impl SomeIpServiceMappingParser {
     ) -> Option<SomeIpEventMappingInfo> {
         let Ok(eventgroup_id) = u16::try_from(event.group_id) else {
             error!(
-                "Error processing a SOME/IP event, eventgroup ID {} in service ID {} out of bounds, skipping", event.group_id, service_id
+                "Error processing a SOME/IP event, eventgroup ID {} in service ID {} out of bounds, skipping",
+                event.group_id, service_id
             );
             return None;
         };
         let Ok(event_id) = u16::try_from(event.event_id) else {
             error!(
-                "Error processing a SOME/IP event, event ID {} in service ID {} out of bounds, skipping", event.event_id, service_id
+                "Error processing a SOME/IP event, event ID {} in service ID {} out of bounds, skipping",
+                event.event_id, service_id
             );
             return None;
         };
 
         let Some(ref event_type) = event.event_type else {
-            error!("Error processing a SOME/IP event mapping for service ID {service_id} event ID {event_id}, missing event mapping type!");
+            error!(
+                "Error processing a SOME/IP event mapping for service ID {service_id} event ID {event_id}, missing event mapping type!"
+            );
             return None;
         };
 
@@ -248,7 +275,6 @@ impl SomeIpServiceMappingParser {
                 type_mapping,
             ),
             Event_type::GroupEvent(someip_group_event) => self.process_someip_group_event(
-                service_id,
                 eventgroup_id,
                 event_id,
                 instance,
@@ -284,8 +310,6 @@ impl SomeIpServiceMappingParser {
         sdv_service_unit_name: &Option<&String>,
         soa_identifier: &Option<&String>,
         unit_type: &UnitType,
-        service_id: u16,
-        event_id: Option<u16>,
     ) -> Option<String> {
         // If `sdv_service_unit_name` is set, the service unit name is taken as-is. Otherwise, it's
         // SOA input and to enable backward compatibility service_unit_name is set to
@@ -303,12 +327,9 @@ impl SomeIpServiceMappingParser {
                 )
                 .to_kebab_case(),
             ),
-            // Neither is defined - Error case
+            // Neither is defined - return none
             (None, None) => {
-                error!(
-                    "Error processing a SOME/IP event implementation. Missing configuration: neither sdv_service_unit_name nor soa_identifier is defined for Service ID {}, Event ID {:?}",
-                    service_id, event_id
-                );
+                // We may be trying to access service unit and topic names for an instance that does not map to them
                 None
             }
         }
@@ -331,7 +352,10 @@ impl SomeIpServiceMappingParser {
             .set_unit_type_name(&someip_simple_event.sdv_unit_type.type_name)
             .build()
         else {
-            error!("Encountered error while building Unit Type object for SOME/IP service mapping, event ID {}, unit_type {:?}", event_id, someip_simple_event.sdv_unit_type);
+            error!(
+                "Encountered error while building Unit Type object for SOME/IP service mapping, event ID {}, unit_type {:?}",
+                event_id, someip_simple_event.sdv_unit_type
+            );
             return None;
         };
 
@@ -341,8 +365,6 @@ impl SomeIpServiceMappingParser {
             &instance.sdv_service_unit_parameterization.get(&someip_simple_event.service_unit),
             &maybe_topic_parameter.map(|parameter| &parameter.topic),
             &unit_type,
-            service_id,
-            Some(event_id),
         )?;
 
         let pub_metadata = maybe_topic_parameter.map(|parameter| Metadata {
@@ -370,7 +392,9 @@ impl SomeIpServiceMappingParser {
                 .into()
             }
             Err(e) => {
-                error!("Error processing a SOME/IP event implementation, error while parsing type definition for service ID {service_id}, event ID {event_id}, {e:?}");
+                error!(
+                    "Error processing a SOME/IP event implementation, error while parsing type definition for service ID {service_id}, event ID {event_id}, {e:?}"
+                );
                 None
             }
         }
@@ -378,7 +402,6 @@ impl SomeIpServiceMappingParser {
 
     fn process_someip_group_event(
         &self,
-        service_id: u16,
         eventgroup_id: u16,
         event_id: u16,
         instance: &SomeIpInstanceMapping,
@@ -395,7 +418,9 @@ impl SomeIpServiceMappingParser {
                 .set_unit_type_name(&part.sdv_unit_type.type_name)
                 .build()
             else {
-                error!("Encountered error while building Unit Type object for SOME/IP service mapping, event ID {event_id:?}");
+                error!(
+                    "Encountered error while building Unit Type object for SOME/IP service mapping, event ID {event_id:?}"
+                );
                 return None;
             };
             let maybe_topic_parameter = instance.sdv_topic_parameterization.get(&part.topic);
@@ -404,8 +429,6 @@ impl SomeIpServiceMappingParser {
                 &instance.sdv_service_unit_parameterization.get(&part.service_unit),
                 &maybe_topic_parameter.map(|parameter| &parameter.topic),
                 &unit_type,
-                service_id,
-                Some(event_id),
             ) else {
                 all_parts_parsed = false;
                 break;
@@ -436,7 +459,9 @@ impl SomeIpServiceMappingParser {
                 }
                 .into(),
                 Err(_) => {
-                    error!("Error processing a SOME/IP group event implementation, error processing type definition");
+                    error!(
+                        "Error processing a SOME/IP group event implementation, error processing type definition"
+                    );
                     None
                 }
             }
@@ -457,15 +482,15 @@ mod tests {
     use someip_config::broker_params::SdMinorVersionMode;
     use someip_config::serde_config::ffi::{Endianness, LenFieldSize, SomeIpConfig, StringType};
 
-    use vsidl_v1::someip::some_ip_mapping::some_ip_instance_implementation::event::simple_event::MessageTranslationMode as VsidlMessageTranslationMode;
+    use vsidl_v1::someip::some_ip_mapping::some_ip_instance_implementation::Event;
+    use vsidl_v1::someip::some_ip_mapping::some_ip_instance_implementation::Interface_type as SomeIpInterfaceType;
+    use vsidl_v1::someip::some_ip_mapping::some_ip_instance_implementation::RpcInterface;
     use vsidl_v1::someip::some_ip_mapping::some_ip_instance_implementation::event::Event_type;
     use vsidl_v1::someip::some_ip_mapping::some_ip_instance_implementation::event::GroupEvent;
     use vsidl_v1::someip::some_ip_mapping::some_ip_instance_implementation::event::GroupEventPart;
     use vsidl_v1::someip::some_ip_mapping::some_ip_instance_implementation::event::SimpleEvent;
+    use vsidl_v1::someip::some_ip_mapping::some_ip_instance_implementation::event::simple_event::MessageTranslationMode as VsidlMessageTranslationMode;
     use vsidl_v1::someip::some_ip_mapping::some_ip_instance_implementation::rpc_interface::RequestResponseMethod;
-    use vsidl_v1::someip::some_ip_mapping::some_ip_instance_implementation::Event;
-    use vsidl_v1::someip::some_ip_mapping::some_ip_instance_implementation::Interface_type as SomeIpInterfaceType;
-    use vsidl_v1::someip::some_ip_mapping::some_ip_instance_implementation::RpcInterface;
     use vsidl_v1::someip::some_ip_mapping::some_ip_instance_mapping::SdvTopicParameters;
 
     use vsidl_v1::someip::some_ip_mapping::SomeIpInstanceImplementation;

@@ -14,6 +14,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::SystemTime;
 
 use anyhow::bail;
@@ -22,8 +23,9 @@ use dashmap::DashMap;
 use log::warn;
 use mockall::automock;
 use tokio::sync::Mutex;
+use tokio::sync::mpsc;
 use tokio::sync::{MappedMutexGuard, MutexGuard};
-use tokio::time::{sleep, Duration, Instant};
+use tokio::time::{Duration, Instant, sleep};
 
 use google_sdv_someip::aidl::google::sdv::someip::SomeIpService::SomeIpService;
 
@@ -35,24 +37,24 @@ use sdv_comms::sd::{
 
 use sdv_vsidl_common::proto_size_utils::compute_message_length_including_header;
 
+use crate::agent::IAvailabilitySubscriber;
+use crate::agent::ServiceType;
 use crate::agent::protocol_mapping::SdvTopicMappingInfo;
 use crate::agent::protocol_mapping::SomeIpEvent;
 use crate::agent::protocol_mapping::SomeIpEventMappingInfo;
 use crate::agent::protocol_mapping::{BrokerServiceUnit, SdvServiceUnitCommsId};
 use crate::agent::protocol_mapping::{SdvIdentifier, SomeIpServiceInstanceInfo};
 use crate::agent::service_matcher::SomeIpServiceMap;
-use crate::agent::IAvailabilitySubscriber;
-use crate::agent::ServiceType;
 use crate::binder_load_indicators::load_indicators::LoadIndicators;
 use crate::comms::ISdvCommsContext;
 use crate::comms::ISomeIpStackContext;
+use crate::pubsub::EventNotificationCallback;
 use crate::pubsub::config::{
     BrokerMultipubSubscriberInfo, BrokerPublisher, BrokerSoaSubscriberInfo, BrokerSubscriberInfo,
     BrokerSubscriberType, IdentifierMode, PollableSubscriber, PubSubEventMappingInfo,
     PubSubEventMappingType, PubSubTopicInfo, SdvMultipubTopicInfo, SimplePublisherInfo,
     SomeIpEventSubscriberInfo, TopicIdentifier,
 };
-use crate::pubsub::EventNotificationCallback;
 use crate::translator::IBrokerTranslator;
 use crate::translator::TranslationMode;
 
@@ -208,10 +210,14 @@ impl IPubSubHandler for PubSubHandler {
                 if elapsed < polling_interval {
                     sleep(polling_interval - elapsed).await;
                 } else {
-                    warn!("Polling publication took {elapsed:?} that is more than the polling interval {polling_interval:?}");
+                    warn!(
+                        "Polling publication took {elapsed:?} that is more than the polling interval {polling_interval:?}"
+                    );
                 }
             }
         });
+
+        let mut service_tasks = HashMap::new();
 
         while let Some(availability_message) = availability_subscriber.receive().await {
             match availability_message.service {
@@ -233,23 +239,35 @@ impl IPubSubHandler for PubSubHandler {
                         // service has no events to handle
                         continue;
                     };
-                    let someip_comms_clone = Arc::clone(&someip_comms);
-                    let event_mapping_infos_clone = event_mapping_infos.clone();
-                    let broker_publisher_map_clone = self.broker_publisher_map.clone();
-                    let sdv_comms_clone = Arc::clone(&self.sdv_comms);
-                    let translator_clone = Arc::clone(&self.translator);
-                    tokio::spawn(async move {
-                        Self::handle_someip_service_availability(
-                            someip_comms_clone,
-                            someip_service,
-                            availability_message.available,
-                            event_mapping_infos_clone,
-                            broker_publisher_map_clone,
-                            sdv_comms_clone,
-                            translator_clone,
-                        )
-                        .await;
+                    let sender = service_tasks.entry(someip_service).or_insert_with(|| {
+                        let (tx, mut rx) = mpsc::unbounded_channel::<bool>();
+                        let someip_comms_clone = Arc::clone(&someip_comms);
+                        let event_mapping_infos_arc = Arc::new(event_mapping_infos.clone());
+                        let broker_publisher_map_clone = Arc::clone(&self.broker_publisher_map);
+                        let sdv_comms_clone = Arc::clone(&self.sdv_comms);
+                        let translator_clone = Arc::clone(&self.translator);
+                        tokio::spawn(async move {
+                            while let Some(available) = rx.recv().await {
+                                Self::handle_someip_service_availability(
+                                    Arc::clone(&someip_comms_clone),
+                                    someip_service,
+                                    available,
+                                    Arc::clone(&event_mapping_infos_arc),
+                                    Arc::clone(&broker_publisher_map_clone),
+                                    Arc::clone(&sdv_comms_clone),
+                                    Arc::clone(&translator_clone),
+                                )
+                                .await;
+                            }
+                        });
+                        tx
                     });
+                    if let Err(e) = sender.send(availability_message.available) {
+                        log::error!(
+                            "Failed to process availability update for SOMEIP service {:?}: {e:?}",
+                            someip_service
+                        );
+                    }
                 }
             }
         }
@@ -302,9 +320,9 @@ impl PubSubHandler {
         someip_comms: &Arc<dyn ISomeIpStackContext>,
         service_unit_definition: Box<ServiceUnitDefinition>,
         available: bool,
-        broker_subscriber_map: &Arc<DashMap<SdvServiceUnitCommsId, BrokerSubscriberInfo>>,
-        broker_multipub_subscriber_map: &Arc<DashMap<UnitType, BrokerMultipubSubscriberInfo>>,
-        broker_soa_subscriber_map: &Arc<DashMap<TopicIdentifier, BrokerSoaSubscriberInfo>>,
+        broker_subscriber_map: &Arc<DashMap<SdvServiceUnitCommsId, Arc<BrokerSubscriberInfo>>>,
+        broker_multipub_subscriber_map: &Arc<DashMap<UnitType, Arc<BrokerMultipubSubscriberInfo>>>,
+        broker_soa_subscriber_map: &Arc<DashMap<TopicIdentifier, Arc<BrokerSoaSubscriberInfo>>>,
     ) {
         if let Some(multipub_topic_info) =
             self.sdv_multipub_mappings.get(&service_unit_definition.get_unit_type())
@@ -350,8 +368,8 @@ impl PubSubHandler {
         someip_comms: &Arc<dyn ISomeIpStackContext>,
         service_unit_definition: Box<ServiceUnitDefinition>,
         available: bool,
-        broker_subscriber_map: &Arc<DashMap<SdvServiceUnitCommsId, BrokerSubscriberInfo>>,
-        broker_soa_subscriber_map: &Arc<DashMap<TopicIdentifier, BrokerSoaSubscriberInfo>>,
+        broker_subscriber_map: &Arc<DashMap<SdvServiceUnitCommsId, Arc<BrokerSubscriberInfo>>>,
+        broker_soa_subscriber_map: &Arc<DashMap<TopicIdentifier, Arc<BrokerSoaSubscriberInfo>>>,
         pubsub_topic_info: &PubSubTopicInfo,
         identifier_mode: IdentifierMode,
     ) {
@@ -398,30 +416,30 @@ impl PubSubHandler {
                     let topic_identifier =
                         TopicIdentifier::new(service_unit_definition.get_unit_type(), topic);
                     let entry = broker_soa_subscriber_map.entry(topic_identifier);
-                    let dashmap::mapref::entry::Entry::Occupied(mut occupied) = entry else {
+                    let dashmap::mapref::entry::Entry::Occupied(occupied) = entry else {
                         return;
                     };
 
-                    let broker_soa_subscriber_info = occupied.get_mut();
-                    broker_soa_subscriber_info.publisher_count -= 1;
-                    if broker_soa_subscriber_info.publisher_count != 0 {
-                        return;
+                    let broker_soa_subscriber_info = occupied.get();
+                    let prev =
+                        broker_soa_subscriber_info.publisher_count.fetch_sub(1, Ordering::SeqCst);
+                    if prev == 1 {
+                        let (_, broker_soa_subscriber_info) = occupied.remove_entry();
+
+                        let BrokerSubscriberType::SIMPLE(someip_event) =
+                            broker_soa_subscriber_info.subscriber_type
+                        else {
+                            return;
+                        };
+
+                        self.stop_offer_sdv_topic(
+                            someip_comms,
+                            &someip_event.someip_service,
+                            someip_event.eventgroup_id,
+                            someip_event.event_id,
+                        )
+                        .await;
                     }
-                    let (_, broker_soa_subscriber_info) = occupied.remove_entry();
-
-                    let BrokerSubscriberType::SIMPLE(someip_event) =
-                        broker_soa_subscriber_info.subscriber_type
-                    else {
-                        return;
-                    };
-
-                    self.stop_offer_sdv_topic(
-                        someip_comms,
-                        &someip_event.someip_service,
-                        someip_event.eventgroup_id,
-                        someip_event.event_id,
-                    )
-                    .await;
                 }
             }
         }
@@ -432,7 +450,7 @@ impl PubSubHandler {
         someip_comms: &Arc<dyn ISomeIpStackContext>,
         service_unit_definition: Box<ServiceUnitDefinition>,
         pubsub_topic_info: &PubSubTopicInfo,
-        broker_subscriber_map: &Arc<DashMap<SdvServiceUnitCommsId, BrokerSubscriberInfo>>,
+        broker_subscriber_map: &Arc<DashMap<SdvServiceUnitCommsId, Arc<BrokerSubscriberInfo>>>,
     ) {
         let message_size = if let UnitMetadata::Publisher(metadata) =
             service_unit_definition.get_unit_metadata()
@@ -493,12 +511,12 @@ impl PubSubHandler {
         let map_key = SdvServiceUnitCommsId::from_service_unit_definition(&service_unit_definition);
         broker_subscriber_map.insert(
             map_key,
-            BrokerSubscriberInfo {
+            Arc::new(BrokerSubscriberInfo {
                 subscriber_type: mapping_type,
                 service_unit_definition,
                 subscriber: Mutex::new(subscriber),
                 message_size,
-            },
+            }),
         );
     }
 
@@ -507,7 +525,7 @@ impl PubSubHandler {
         someip_comms: &Arc<dyn ISomeIpStackContext>,
         service_unit_definition: Box<ServiceUnitDefinition>,
         pubsub_topic_info: &PubSubTopicInfo,
-        broker_soa_subscriber_map: &Arc<DashMap<TopicIdentifier, BrokerSoaSubscriberInfo>>,
+        broker_soa_subscriber_map: &Arc<DashMap<TopicIdentifier, Arc<BrokerSoaSubscriberInfo>>>,
     ) {
         let UnitMetadata::Publisher(publisher_unit_metadata) =
             service_unit_definition.get_unit_metadata()
@@ -517,21 +535,15 @@ impl PubSubHandler {
         let topic = publisher_unit_metadata.get_topic();
         let unit_type = service_unit_definition.get_unit_type();
         let topic_identifier = TopicIdentifier::new(unit_type.clone(), topic.clone());
-        if broker_soa_subscriber_map.contains_key(&topic_identifier) {
-            let Some(mut broker_soa_subscriber_info) =
-                broker_soa_subscriber_map.get_mut(&topic_identifier)
-            else {
-                // impossible
-                return;
-            };
-            broker_soa_subscriber_info.value_mut().publisher_count += 1;
+        if let Some(broker_soa_subscriber_info) = broker_soa_subscriber_map.get(&topic_identifier) {
+            broker_soa_subscriber_info.value().publisher_count.fetch_add(1, Ordering::SeqCst);
         } else {
             let subscriber = match self.sdv_comms.create_soa_subscriber(&unit_type, &topic).await {
                 Ok(subscriber) => Some(subscriber),
                 Err(e) => {
                     log::error!(
-                            "Failed to create topic subscriber for unit type {unit_type}, topic {topic}: {e:?}, will retry on next poll."
-                        );
+                        "Failed to create topic subscriber for unit type {unit_type}, topic {topic}: {e:?}, will retry on next poll."
+                    );
                     None
                 }
             };
@@ -566,7 +578,7 @@ impl PubSubHandler {
                 }
             };
 
-            let broker_soa_subscriber_info = BrokerSoaSubscriberInfo {
+            let broker_soa_subscriber_info = Arc::new(BrokerSoaSubscriberInfo {
                 subscriber_type,
                 topic_name: topic.clone(),
                 first_publisher_fqin: service_unit_definition
@@ -576,8 +588,8 @@ impl PubSubHandler {
                 unit_type,
                 subscriber: Mutex::new(subscriber),
                 message_size,
-                publisher_count: 1,
-            };
+                publisher_count: AtomicU32::new(1),
+            });
             broker_soa_subscriber_map.insert(topic_identifier, broker_soa_subscriber_info);
         }
     }
@@ -588,8 +600,8 @@ impl PubSubHandler {
         someip_comms: &Arc<dyn ISomeIpStackContext>,
         service_unit_definition: Box<ServiceUnitDefinition>,
         pubsub_topic_info: &PubSubTopicInfo,
-        broker_subscriber_map: &Arc<DashMap<SdvServiceUnitCommsId, BrokerSubscriberInfo>>,
-        broker_soa_subscriber_map: &Arc<DashMap<TopicIdentifier, BrokerSoaSubscriberInfo>>,
+        broker_subscriber_map: &Arc<DashMap<SdvServiceUnitCommsId, Arc<BrokerSubscriberInfo>>>,
+        broker_soa_subscriber_map: &Arc<DashMap<TopicIdentifier, Arc<BrokerSoaSubscriberInfo>>>,
         identifier_mode: IdentifierMode,
     ) {
         match identifier_mode {
@@ -626,7 +638,7 @@ impl PubSubHandler {
         someip_comms: &Arc<dyn ISomeIpStackContext>,
         service_unit_definition: Box<ServiceUnitDefinition>,
         available: bool,
-        broker_multipub_subscriber_map: &Arc<DashMap<UnitType, BrokerMultipubSubscriberInfo>>,
+        broker_multipub_subscriber_map: &Arc<DashMap<UnitType, Arc<BrokerMultipubSubscriberInfo>>>,
         multipub_topic_info: &SdvMultipubTopicInfo,
     ) {
         if available {
@@ -640,10 +652,11 @@ impl PubSubHandler {
         } else {
             let entry =
                 broker_multipub_subscriber_map.entry(service_unit_definition.get_unit_type());
-            if let dashmap::mapref::entry::Entry::Occupied(mut occupied) = entry {
-                let broker_multipub_subscriber_info = occupied.get_mut();
-                broker_multipub_subscriber_info.publisher_count -= 1;
-                if broker_multipub_subscriber_info.publisher_count == 0 {
+            if let dashmap::mapref::entry::Entry::Occupied(occupied) = entry {
+                let broker_multipub_subscriber_info = occupied.get();
+                let prev =
+                    broker_multipub_subscriber_info.publisher_count.fetch_sub(1, Ordering::SeqCst);
+                if prev == 1 {
                     let _ = occupied.remove_entry();
 
                     self.stop_offer_sdv_topic(
@@ -663,7 +676,7 @@ impl PubSubHandler {
         someip_comms: &Arc<dyn ISomeIpStackContext>,
         service_unit_definition: Box<ServiceUnitDefinition>,
         multipub_topic_info: &SdvMultipubTopicInfo,
-        broker_multipub_subscriber_map: &Arc<DashMap<UnitType, BrokerMultipubSubscriberInfo>>,
+        broker_multipub_subscriber_map: &Arc<DashMap<UnitType, Arc<BrokerMultipubSubscriberInfo>>>,
     ) {
         let unit_type = service_unit_definition.get_unit_type();
         if !broker_multipub_subscriber_map.contains_key(&unit_type) {
@@ -691,7 +704,7 @@ impl PubSubHandler {
                 );
                 return;
             };
-            let broker_multipub_subscriber_info = BrokerMultipubSubscriberInfo {
+            let broker_multipub_subscriber_info = Arc::new(BrokerMultipubSubscriberInfo {
                 someip_event: SomeIpEvent::new(
                     multipub_topic_info.someip_service,
                     multipub_topic_info.someip_event_id,
@@ -704,8 +717,8 @@ impl PubSubHandler {
                 unit_type: unit_type.clone(),
                 subscriber: Mutex::new(subscriber),
                 message_size,
-                publisher_count: 1,
-            };
+                publisher_count: AtomicU32::new(1),
+            });
             broker_multipub_subscriber_map.insert(unit_type, broker_multipub_subscriber_info);
             // first publisher of a multipub topic, we can now offer the corresponding SOME/IP service
             self.offer_sdv_topic(
@@ -715,14 +728,10 @@ impl PubSubHandler {
                 multipub_topic_info.someip_event_id,
             )
             .await;
-        } else {
-            let Some(mut broker_multipub_subscriber_info) =
-                broker_multipub_subscriber_map.get_mut(&unit_type)
-            else {
-                // impossible
-                return;
-            };
-            broker_multipub_subscriber_info.value_mut().publisher_count += 1;
+        } else if let Some(broker_multipub_subscriber_info) =
+            broker_multipub_subscriber_map.get(&unit_type)
+        {
+            broker_multipub_subscriber_info.value().publisher_count.fetch_add(1, Ordering::SeqCst);
         }
     }
 
@@ -765,7 +774,7 @@ impl PubSubHandler {
         someip_comms: Arc<dyn ISomeIpStackContext>,
         someip_service: SomeIpService,
         available: bool,
-        event_mapping_infos: Vec<PubSubEventMappingInfo>,
+        event_mapping_infos: Arc<Vec<PubSubEventMappingInfo>>,
         broker_publisher_map: Arc<DashMap<SomeIpEventSubscriberInfo, BrokerPublisher>>,
         sdv_comms: Arc<dyn ISdvCommsContext>,
         translator: Arc<dyn IBrokerTranslator>,
@@ -773,7 +782,7 @@ impl PubSubHandler {
         if available {
             let mut event_infos_by_group_id: HashMap<u16, Vec<&PubSubEventMappingInfo>> =
                 HashMap::new();
-            for event_mapping_info in &event_mapping_infos {
+            for event_mapping_info in event_mapping_infos.iter() {
                 event_infos_by_group_id
                     .entry(event_mapping_info.eventgroup_id)
                     .or_default()
@@ -790,7 +799,7 @@ impl PubSubHandler {
             .await;
         } else {
             let mut events_by_group_id: HashMap<u16, Vec<u16>> = HashMap::new();
-            for event_mapping_info in &event_mapping_infos {
+            for event_mapping_info in event_mapping_infos.iter() {
                 events_by_group_id
                     .entry(event_mapping_info.eventgroup_id)
                     .or_default()
@@ -811,7 +820,7 @@ impl PubSubHandler {
             }
 
             // We keep calling the old unsubscribe API to maintain backward compatibility
-            for event_mapping_info in event_mapping_infos {
+            for event_mapping_info in event_mapping_infos.iter() {
                 if let Err(e) = someip_comms
                     .unsubscribe(
                         &someip_service,
@@ -970,17 +979,17 @@ impl PubSubHandler {
     #[tracing::instrument(skip_all)]
     async fn poll_publications(
         sdv_comms: &Arc<dyn ISdvCommsContext>,
-        broker_subscriber_map: &Arc<DashMap<SdvServiceUnitCommsId, BrokerSubscriberInfo>>,
-        broker_multipub_subscriber_map: &Arc<DashMap<UnitType, BrokerMultipubSubscriberInfo>>,
-        broker_soa_subscriber_map: &Arc<DashMap<TopicIdentifier, BrokerSoaSubscriberInfo>>,
+        broker_subscriber_map: &Arc<DashMap<SdvServiceUnitCommsId, Arc<BrokerSubscriberInfo>>>,
+        broker_multipub_subscriber_map: &Arc<DashMap<UnitType, Arc<BrokerMultipubSubscriberInfo>>>,
+        broker_soa_subscriber_map: &Arc<DashMap<TopicIdentifier, Arc<BrokerSoaSubscriberInfo>>>,
         translator: &Arc<dyn IBrokerTranslator>,
         someip_comms: &Arc<dyn ISomeIpStackContext>,
     ) {
-        // DashMap may deadlock if we hold mutable reference into it in the same thread while
-        // iterating. We do obtain one when adding or removing subscribers in the other task, but it should
-        // be able to continue in the other Tokio thread even if we hold a reference during await.
-        for entry in broker_subscriber_map.iter() {
-            let subscriber_info = entry.value();
+        // We clone the subscriber infos, effectively taking a snapshot of the map, to avoid
+        // holding a read lock on the dashmap
+        let subscribers: Vec<Arc<BrokerSubscriberInfo>> =
+            broker_subscriber_map.iter().map(|entry| Arc::clone(entry.value())).collect();
+        for subscriber_info in subscribers {
             Self::poll_single_publication(
                 someip_comms,
                 sdv_comms,
@@ -989,9 +998,11 @@ impl PubSubHandler {
             )
             .await;
         }
-
-        for entry in broker_multipub_subscriber_map.iter() {
-            let multipub_subscriber_info = entry.value();
+        // We clone the subscriber infos, effectively taking a snapshot of the map, to avoid
+        // holding a read lock on the dashmap
+        let multipub_subscribers: Vec<Arc<BrokerMultipubSubscriberInfo>> =
+            broker_multipub_subscriber_map.iter().map(|entry| Arc::clone(entry.value())).collect();
+        for multipub_subscriber_info in multipub_subscribers {
             Self::poll_single_publication(
                 someip_comms,
                 sdv_comms,
@@ -1000,9 +1011,11 @@ impl PubSubHandler {
             )
             .await;
         }
-
-        for entry in broker_soa_subscriber_map.iter() {
-            let soa_subscriber_info = entry.value();
+        // We clone the subscriber infos, effectively taking a snapshot of the map, to avoid
+        // holding a read lock on the dashmap
+        let soa_subscribers: Vec<Arc<BrokerSoaSubscriberInfo>> =
+            broker_soa_subscriber_map.iter().map(|entry| Arc::clone(entry.value())).collect();
+        for soa_subscriber_info in soa_subscribers {
             Self::poll_single_publication(
                 someip_comms,
                 sdv_comms,
@@ -1015,7 +1028,7 @@ impl PubSubHandler {
 
     async fn get_or_create_subscriber<'a>(
         sdv_comms: &Arc<dyn ISdvCommsContext>,
-        subscriber_info: &PollableSubscriber<'a>,
+        subscriber_info: &'a PollableSubscriber,
     ) -> anyhow::Result<MappedMutexGuard<'a, Subscriber>> {
         let subscriber = match subscriber_info {
             PollableSubscriber::Single(info) => &info.subscriber,
@@ -1052,7 +1065,9 @@ impl PubSubHandler {
                         PollableSubscriber::Soa(info) => info.unit_type.clone(),
                     };
 
-                    bail!("Failed to create subscriber for unit type {unit_type}: {e:?}, will retry on next poll.");
+                    bail!(
+                        "Failed to create subscriber for unit type {unit_type}: {e:?}, will retry on next poll."
+                    );
                 }
             }
         }
@@ -1065,7 +1080,7 @@ impl PubSubHandler {
         someip_comms: &Arc<dyn ISomeIpStackContext>,
         sdv_comms: &Arc<dyn ISdvCommsContext>,
         translator: &Arc<dyn IBrokerTranslator>,
-        subscriber_info: PollableSubscriber<'_>,
+        subscriber_info: PollableSubscriber,
     ) {
         let guarded_subscriber =
             match Self::get_or_create_subscriber(sdv_comms, &subscriber_info).await {
