@@ -408,18 +408,18 @@ prebuilt_etc {
     ],
 }
 
-// File with the ACL policy of service bundle is stored in the apex.
+// File with the authorization policy of service bundle is stored in the apex.
 prebuilt_etc {
     name: "com.android.sdv.sample.someip.policies",
-    // The source name(s) of the ACL policy files.
+    // The source name(s) of the authorization policy files.
     srcs: [
         "cuj_core_23/config/cuj23_foo.textproto",
     ],
-    sub_dir: "access_control",
+    sub_dir: "permissions",
     dsts: [
         "cuj23_foo.textproto",
     ],
-    // Disable direct installation of the ACL policy file to one of the partitions.
-    // The ACL policy will be used only inside of service bundles registry apexes.
+    // Disable direct installation of the authorization policy file to one of the partitions.
+    // The authorization policy will be used only inside of service bundles registry apexes.
     installable: false,
 }
