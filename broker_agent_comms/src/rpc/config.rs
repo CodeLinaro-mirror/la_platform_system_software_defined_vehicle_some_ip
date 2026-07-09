@@ -19,23 +19,6 @@ use google_sdv_someip::aidl::google::sdv::someip::SomeIpService::SomeIpService;
 use sdv_comms::rpc::Client;
 use sdv_comms::sd::ServiceUnitDefinition;
 
-use crate::agent::protocol_mapping::RpcMethodMappingInfo;
-
-#[derive(Debug, Clone)]
-pub(crate) struct SdvRpcInterfaceInfo {
-    pub someip_service_instance_info: SomeIpService,
-    pub rpc_mapping_info: Vec<RpcMethodMappingInfo>,
-}
-
-impl SdvRpcInterfaceInfo {
-    pub(crate) fn new(
-        someip_service_instance_info: SomeIpService,
-        rpc_mapping_info: Vec<RpcMethodMappingInfo>,
-    ) -> Self {
-        SdvRpcInterfaceInfo { someip_service_instance_info, rpc_mapping_info }
-    }
-}
-
 /// Struct to hold information about a RPC Client to a SDV server
 pub(crate) struct BrokerRpcClientInfo {
     /// Client transport

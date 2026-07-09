@@ -35,8 +35,9 @@ use crate::mapping_parser::parser::{create_sdv_service_unit_id, create_someip_se
 use crate::mapping_parser::type_parser::TypeParser;
 
 use crate::agent::protocol_mapping::{
-    ProtocolMapping, RpcMethodMappingInfo, SdvIdentifier, SdvServiceUnitInterface,
-    SdvServiceUnitMapping, SdvTopicMappingInfo, SomeIpMethod, SomeIpTypeMapping, TypeMapping,
+    ProtocolMapping, RpcMethodMappingInfo, SdvIdentifier, SdvRpcMappingInfo,
+    SdvServiceUnitInterface, SdvServiceUnitMapping, SdvTopicMappingInfo, SomeIpMethod,
+    SomeIpTypeMapping, TypeMapping,
 };
 
 pub(crate) struct SdvTypeMappingParser {
@@ -119,29 +120,27 @@ impl SdvTypeMappingParser {
         };
         someip_service_instance_info.instance_id = parsed_instance_id;
 
-        let final_service_unit_interface =
-            if let SdvServiceUnitInterface::TOPIC(SdvTopicMappingInfo::FireAndForgetMapping {
-                ..
-            }) = service_unit_interface
-            {
-                if let Some(ff_methods) = ff_methods {
-                    let ff_mapping = Self::get_fire_and_forget_mappings(ff_methods);
-                    SdvServiceUnitInterface::TOPIC(SdvTopicMappingInfo::FireAndForgetMapping {
-                        ff_mapping,
-                    })
-                } else {
-                    // This case should not happen based on current usage
-                    error!("FireAndForgetMapping indicated but no ff_methods provided");
-                    service_unit_interface.clone()
+        let final_service_unit_interface = match service_unit_interface {
+            SdvServiceUnitInterface::TOPIC(ref topic_mapping_info) => {
+                let mut updated = topic_mapping_info.clone();
+                if let Some(ref mut ev) = updated.someip_event {
+                    ev.someip_service.instance_id = parsed_instance_id;
                 }
-            } else {
-                service_unit_interface.clone()
-            };
+                if let Some(ff_methods) = ff_methods {
+                    updated.ff_methods = Self::get_fire_and_forget_mappings(ff_methods);
+                }
+                SdvServiceUnitInterface::TOPIC(updated)
+            }
+            SdvServiceUnitInterface::RPC(ref rpc_mapping) => {
+                let mut updated_rpc = rpc_mapping.clone();
+                updated_rpc.someip_service = someip_service_instance_info;
+                SdvServiceUnitInterface::RPC(updated_rpc)
+            }
+        };
 
         protocol_mapping.sdv_service_units.push(SdvServiceUnitMapping {
             sdv_identifier,
             unit_type: unit_type.clone(),
-            someip_service_instance_info,
             service_unit_interface: final_service_unit_interface,
         });
     }
@@ -163,6 +162,7 @@ impl SdvTypeMappingParser {
                 let rpc_interface = self.process_sdv_rpc(
                     unit_type,
                     &rpc_interface_mapping.offered_interface,
+                    someip_service_instance_info,
                     type_mapping,
                 );
                 for rpc_channel_mapping in rpc_interface_mapping.rpc_channel_mapping.iter() {
@@ -226,9 +226,14 @@ impl SdvTypeMappingParser {
             return;
         };
         let processed_implementation = match implementation {
-            SdvInterfaceType::OfferedInterface(rpc_interface) => {
-                self.process_sdv_rpc(unit_type, rpc_interface, type_mapping).into()
-            }
+            SdvInterfaceType::OfferedInterface(rpc_interface) => self
+                .process_sdv_rpc(
+                    unit_type,
+                    rpc_interface,
+                    someip_service_instance_info,
+                    type_mapping,
+                )
+                .into(),
             SdvInterfaceType::OfferedTopic(topic) => self.process_sdv_topic(
                 unit_type,
                 topic,
@@ -270,6 +275,7 @@ impl SdvTypeMappingParser {
         &self,
         unit_type: &UnitType,
         rpc_interface: &SdvRpcInterface,
+        someip_service: SomeIpService,
         type_mapping: &mut TypeMapping,
     ) -> SdvServiceUnitInterface {
         let mut method_mapping_info = Vec::new();
@@ -323,10 +329,13 @@ impl SdvTypeMappingParser {
             method_mapping_info.push(RpcMethodMappingInfo {
                 sdv_method_name: method.procedure.clone(),
                 someip_method_id,
+                service_arg_mapping: None,
+                service_return_mapping: None,
+                is_v2: false,
             });
         }
         type_mapping.rpc_type_mapping.insert(unit_type.clone(), seen_methods);
-        SdvServiceUnitInterface::RPC(method_mapping_info)
+        SdvServiceUnitInterface::RPC(SdvRpcMappingInfo::new(someip_service, method_mapping_info))
     }
 
     /// Processes the given SDV topic and returns the processed definition in case the input corresponds to a correctly specified non-multipub topic, else returns None.
@@ -389,15 +398,17 @@ impl SdvTypeMappingParser {
                             someip_service_instance_info: multipub_service_instance_info,
                             someip_event_id,
                             someip_eventgroup_id,
+                            message_mapping: None,
                         });
                         None
                     }
                     None => {
                         // return the service unit info to be handled by caller
-                        SdvServiceUnitInterface::TOPIC(SdvTopicMappingInfo::SimpleMapping {
-                            someip_eventgroup_id,
+                        SdvServiceUnitInterface::TOPIC(SdvTopicMappingInfo::simple(
+                            multipub_service_instance_info,
                             someip_event_id,
-                        })
+                            someip_eventgroup_id,
+                        ))
                         .into()
                     }
                 }
@@ -410,10 +421,7 @@ impl SdvTypeMappingParser {
                 if !use_ff {
                     return None;
                 }
-                SdvServiceUnitInterface::TOPIC(SdvTopicMappingInfo::FireAndForgetMapping {
-                    ff_mapping: Vec::new(),
-                })
-                .into()
+                SdvServiceUnitInterface::TOPIC(SdvTopicMappingInfo::ff(Vec::new())).into()
             }
             _ => {
                 error!("Error processing a SOME/IP mapping, unknown mapping type!");
@@ -598,15 +606,12 @@ mod tests {
         assert_eq!(sdv_service_unit_mappings[0].unit_type, unit_type);
 
         assert_eq!(
-            sdv_service_unit_mappings[0].someip_service_instance_info,
-            someip_service_instance
-        );
-        assert_eq!(
             sdv_service_unit_mappings[0].service_unit_interface,
-            SdvServiceUnitInterface::TOPIC(SdvTopicMappingInfo::SimpleMapping {
-                someip_event_id: event_id,
-                someip_eventgroup_id: group_id
-            })
+            SdvServiceUnitInterface::TOPIC(SdvTopicMappingInfo::simple(
+                someip_service_instance,
+                event_id,
+                group_id,
+            ))
         );
     }
 
@@ -673,23 +678,32 @@ mod tests {
         assert_eq!(*service_unit_id, sdv_service_unit_id);
         assert_eq!(sdv_service_unit_mappings[0].unit_type, unit_type);
 
-        assert_eq!(
-            sdv_service_unit_mappings[0].someip_service_instance_info,
-            someip_service_instance
-        );
-        assert_that!(
-            sdv_service_unit_mappings[0].service_unit_interface,
-            matches_pattern!(SdvServiceUnitInterface::RPC(unordered_elements_are!(
-                eq(&RpcMethodMappingInfo {
-                    sdv_method_name: rpc_method1.procedure.clone(),
-                    someip_method_id: rpc_method1.method_id as u16
-                }),
-                eq(&RpcMethodMappingInfo {
-                    sdv_method_name: rpc_method2.procedure.clone(),
-                    someip_method_id: rpc_method2.method_id as u16
-                }),
-            )))
-        );
+        if let SdvServiceUnitInterface::RPC(ref rpc_mapping) =
+            sdv_service_unit_mappings[0].service_unit_interface
+        {
+            assert_eq!(rpc_mapping.someip_service, someip_service_instance);
+            assert_that!(
+                &rpc_mapping.rpc_method_infos,
+                unordered_elements_are!(
+                    eq(&RpcMethodMappingInfo {
+                        sdv_method_name: rpc_method1.procedure.clone(),
+                        someip_method_id: rpc_method1.method_id as u16,
+                        service_arg_mapping: None,
+                        service_return_mapping: None,
+                        is_v2: false,
+                    }),
+                    eq(&RpcMethodMappingInfo {
+                        sdv_method_name: rpc_method2.procedure.clone(),
+                        someip_method_id: rpc_method2.method_id as u16,
+                        service_arg_mapping: None,
+                        service_return_mapping: None,
+                        is_v2: false,
+                    }),
+                )
+            );
+        } else {
+            panic!("Expected SdvServiceUnitInterface::RPC");
+        }
     }
 
     #[test]
@@ -741,6 +755,7 @@ mod tests {
             someip_service_instance_info: someip_service_instance,
             someip_event_id: event_id,
             someip_eventgroup_id: group_id,
+            message_mapping: None,
         };
 
         let sdv_multipub_topic_mappings = protocol_mapping.sdv_multipub_topics;
@@ -881,20 +896,9 @@ mod tests {
         assert_eq!(*service_unit_id, sdv_service_unit_id);
         assert_eq!(protocol_mapping.sdv_service_units[0].unit_type, unit_type);
 
-        let expected_someip_instance_info = SomeIpService {
-            service_id: base_someip_service_for_sdv_type.service_id,
-            instance_id: sdv_unit_mapping_instance_id,
-            version: base_someip_service_for_sdv_type.version,
-        };
-        assert_eq!(
-            protocol_mapping.sdv_service_units[0].someip_service_instance_info,
-            expected_someip_instance_info
-        );
-
         match &protocol_mapping.sdv_service_units[0].service_unit_interface {
-            SdvServiceUnitInterface::TOPIC(SdvTopicMappingInfo::FireAndForgetMapping {
-                ff_mapping,
-            }) => {
+            SdvServiceUnitInterface::TOPIC(info) if !info.ff_methods.is_empty() => {
+                let ff_mapping = &info.ff_methods;
                 assert_eq!(ff_mapping.len(), 2, "Expected two FireAndForget methods");
 
                 let expected_ff_method1 = SomeIpMethod {
@@ -925,7 +929,7 @@ mod tests {
                     unordered_elements_are![eq(&expected_ff_method1), eq(&expected_ff_method2),]
                 );
             }
-            other => panic!("Expected FireAndForgetMapping, got {other:?}"),
+            other => panic!("Expected FireAndForget methods, got {other:?}"),
         }
         assert!(type_mapping.topic_type_mapping.contains_key(&unit_type));
     }
@@ -1070,9 +1074,8 @@ mod tests {
         assert_eq!(protocol_mapping.sdv_service_units.len(), 1);
         let mapped_unit = &protocol_mapping.sdv_service_units[0];
         match &mapped_unit.service_unit_interface {
-            SdvServiceUnitInterface::TOPIC(SdvTopicMappingInfo::FireAndForgetMapping {
-                ff_mapping,
-            }) => {
+            SdvServiceUnitInterface::TOPIC(info) if !info.ff_methods.is_empty() => {
+                let ff_mapping = &info.ff_methods;
                 assert_eq!(
                     ff_mapping.len(),
                     1,
@@ -1091,7 +1094,7 @@ mod tests {
                 };
                 assert_eq!(ff_mapping[0], expected_valid_ff_method);
             }
-            other => panic!("Expected FireAndForgetMapping, got {other:?}"),
+            other => panic!("Expected FireAndForget methods, got {other:?}"),
         }
     }
 
@@ -1152,13 +1155,13 @@ mod tests {
             instance_id: 100,
             version: SomeIpServiceVersion { major: 1, minor: 2 },
         };
-        assert_eq!(mapping.someip_service_instance_info, expected_someip);
         assert_eq!(
             mapping.service_unit_interface,
-            SdvServiceUnitInterface::TOPIC(SdvTopicMappingInfo::SimpleMapping {
-                someip_eventgroup_id: 10u16,
-                someip_event_id: 20u16,
-            })
+            SdvServiceUnitInterface::TOPIC(SdvTopicMappingInfo::simple(
+                expected_someip,
+                20u16,
+                10u16,
+            ))
         );
     }
 
@@ -1219,16 +1222,21 @@ mod tests {
             instance_id: 200,
             version: SomeIpServiceVersion { major: 2, minor: 1 },
         };
-        assert_eq!(mapping.someip_service_instance_info, expected_someip);
-        assert_that!(
-            mapping.service_unit_interface,
-            matches_pattern!(SdvServiceUnitInterface::RPC(unordered_elements_are!(eq(
-                &RpcMethodMappingInfo {
+        if let SdvServiceUnitInterface::RPC(ref rpc_mapping) = mapping.service_unit_interface {
+            assert_eq!(rpc_mapping.someip_service, expected_someip);
+            assert_that!(
+                &rpc_mapping.rpc_method_infos,
+                unordered_elements_are!(eq(&RpcMethodMappingInfo {
                     sdv_method_name: "SoaProc".to_string(),
-                    someip_method_id: 50u16
-                }
-            ),)))
-        );
+                    someip_method_id: 50u16,
+                    service_arg_mapping: None,
+                    service_return_mapping: None,
+                    is_v2: false,
+                }))
+            );
+        } else {
+            panic!("Expected SdvServiceUnitInterface::RPC");
+        }
     }
 
     #[test]
@@ -1285,17 +1293,9 @@ mod tests {
                 .build()
                 .expect("Valid UnitType should build successfully")
         );
-        let expected_someip = SomeIpService {
-            service_id: 400,
-            instance_id: 300,
-            version: SomeIpServiceVersion { major: 3, minor: 0 },
-        };
-        assert_eq!(mapping.someip_service_instance_info, expected_someip);
-
         match &mapping.service_unit_interface {
-            SdvServiceUnitInterface::TOPIC(SdvTopicMappingInfo::FireAndForgetMapping {
-                ff_mapping,
-            }) => {
+            SdvServiceUnitInterface::TOPIC(info) if !info.ff_methods.is_empty() => {
+                let ff_mapping = &info.ff_methods;
                 assert_eq!(ff_mapping.len(), 1);
                 let expected_ff_method = SomeIpMethod {
                     someip_service: SomeIpService {
@@ -1307,7 +1307,7 @@ mod tests {
                 };
                 assert_eq!(ff_mapping[0], expected_ff_method);
             }
-            other => panic!("Expected FireAndForgetMapping, got {other:?}"),
+            other => panic!("Expected FireAndForget methods, got {other:?}"),
         }
     }
 

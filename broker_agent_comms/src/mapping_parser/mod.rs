@@ -16,6 +16,8 @@ mod parser;
 mod sdv_parser;
 mod someip_parser;
 mod type_parser;
+mod v2_sdv_parser;
+mod v2_someip_parser;
 
 pub(crate) use parser::BrokerMappingParser;
 pub(crate) use parser::IMappingParser;
