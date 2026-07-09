@@ -16,7 +16,7 @@ use anyhow::bail;
 use byteorder::ByteOrder;
 use std::borrow::Cow;
 
-use crate::translator::direct::{incoming::SomeIpReader, ISomeIpReader};
+use crate::translator::direct::{ISomeIpReader, incoming::SomeIpReader};
 
 // This reader is constructed from multiple SOME/IP readers of contiguous data. Each internal reader
 // represents a specific field of the message that this reader is supposed to read. A key characteristic

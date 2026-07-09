@@ -26,8 +26,8 @@ use google_sdv_someip::{
 };
 
 use crate::agent::{
-    protocol_mapping::SomeIpServiceInstanceInfo, service_matcher::SomeIpServiceSet,
     AvailabilityMessage, IAvailabilityNotifier, ServiceType,
+    protocol_mapping::SomeIpServiceInstanceInfo, service_matcher::SomeIpServiceSet,
 };
 
 /// Implementation of the AIDL callback interface `ISomeIpServiceAvailabilityCallback`.
@@ -106,7 +106,9 @@ impl ISomeIpServiceAvailabilityCallbackAsyncServer for AvailabilityCallback {
                 .await
                 .is_err()
             {
-                error!("Failed to notify listener about availability change of SOME/IP service {service:?}");
+                error!(
+                    "Failed to notify listener about availability change of SOME/IP service {service:?}"
+                );
             }
         }
         Ok(())
@@ -116,8 +118,8 @@ impl ISomeIpServiceAvailabilityCallbackAsyncServer for AvailabilityCallback {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agent::protocol_mapping::SomeIpServiceInstanceInfo;
     use crate::agent::MockIAvailabilityNotifier;
+    use crate::agent::protocol_mapping::SomeIpServiceInstanceInfo;
     use anyhow::anyhow;
     use google_sdv_someip::aidl::google::sdv::someip::SomeIpServiceVersion::SomeIpServiceVersion;
     use someip_config::broker_params::SdMinorVersionMode;

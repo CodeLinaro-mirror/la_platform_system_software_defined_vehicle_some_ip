@@ -21,14 +21,14 @@ use someip_config::serde_config::ffi::SomeIpConfig;
 
 use google_sdv_someip::aidl::google::sdv::someip::SomeIpService::SomeIpService;
 
-use vsidl_v1::someip::some_ip_mapping::sdv_type_mapping::service_oriented_mapping::Soa_mapping_type as SoaMappingType;
-use vsidl_v1::someip::some_ip_mapping::sdv_type_mapping::topic::Topic_mapping;
+use vsidl_v1::someip::some_ip_mapping::SdvTypeMapping;
 use vsidl_v1::someip::some_ip_mapping::sdv_type_mapping::Interface_type as SdvInterfaceType;
 use vsidl_v1::someip::some_ip_mapping::sdv_type_mapping::RpcInterface as SdvRpcInterface;
 use vsidl_v1::someip::some_ip_mapping::sdv_type_mapping::ServiceOrientedMapping as VsidlServiceOrientedMapping;
 use vsidl_v1::someip::some_ip_mapping::sdv_type_mapping::SomeIpFFMethod;
 use vsidl_v1::someip::some_ip_mapping::sdv_type_mapping::Topic;
-use vsidl_v1::someip::some_ip_mapping::SdvTypeMapping;
+use vsidl_v1::someip::some_ip_mapping::sdv_type_mapping::service_oriented_mapping::Soa_mapping_type as SoaMappingType;
+use vsidl_v1::someip::some_ip_mapping::sdv_type_mapping::topic::Topic_mapping;
 
 use crate::agent::protocol_mapping::SdvMultipubMapping;
 use crate::mapping_parser::parser::{create_sdv_service_unit_id, create_someip_service};
@@ -62,7 +62,10 @@ impl SdvTypeMappingParser {
             .set_unit_type_name(&sdv_type_mapping.unit_type.type_name)
             .build()
         else {
-            error!("Encountered error while building Unit Type object for SOME/IP service mapping, Unit Type {:?}", sdv_type_mapping.unit_type);
+            error!(
+                "Encountered error while building Unit Type object for SOME/IP service mapping, Unit Type {:?}",
+                sdv_type_mapping.unit_type
+            );
             return;
         };
 
@@ -201,7 +204,9 @@ impl SdvTypeMappingParser {
                 }
             }
             _ => {
-                error!("Error processing a SDV Service Oriented Mapping, unknown mapping_type for unit type {unit_type:?}");
+                error!(
+                    "Error processing a SDV Service Oriented Mapping, unknown mapping_type for unit type {unit_type:?}"
+                );
             }
         }
     }
@@ -232,7 +237,9 @@ impl SdvTypeMappingParser {
                 type_mapping,
             ),
             _ => {
-                error!("Error processing a SDV service unit interface, unknown interface_type for unit type {unit_type:?}");
+                error!(
+                    "Error processing a SDV service unit interface, unknown interface_type for unit type {unit_type:?}"
+                );
                 None
             }
         };
@@ -270,14 +277,16 @@ impl SdvTypeMappingParser {
         for method in &rpc_interface.method {
             let Ok(someip_method_id) = u16::try_from(method.method_id) else {
                 error!(
-                    "Error processing a SDV RPC mapping, method ID {} for unit type {:?} out of bounds, skipping", method.method_id, unit_type
+                    "Error processing a SDV RPC mapping, method ID {} for unit type {:?} out of bounds, skipping",
+                    method.method_id, unit_type
                 );
                 continue;
             };
             let prev_value = seen_methods.get(&method.procedure);
             if prev_value.is_some() {
                 error!(
-                    "Error processing a SDV RPC interface, SDV procedure name {} for unit type {:?} already defined, skipping duplicate definition", &method.procedure, unit_type,
+                    "Error processing a SDV RPC interface, SDV procedure name {} for unit type {:?} already defined, skipping duplicate definition",
+                    &method.procedure, unit_type,
                 );
                 continue;
             }
@@ -297,10 +306,16 @@ impl SdvTypeMappingParser {
                 }
                 (request_result, response_result) => {
                     if let Err(e) = request_result {
-                        error!("Error processing SOME/IP type definition for request parameter in unit type {unit_type:?} and procedure {}, {e:?}", method.procedure);
+                        error!(
+                            "Error processing SOME/IP type definition for request parameter in unit type {unit_type:?} and procedure {}, {e:?}",
+                            method.procedure
+                        );
                     }
                     if let Err(e) = response_result {
-                        error!("Error processing SOME/IP type definition for response parameter in unit type {unit_type:?} and procedure {}, {e:?}", method.procedure);
+                        error!(
+                            "Error processing SOME/IP type definition for response parameter in unit type {unit_type:?} and procedure {}, {e:?}",
+                            method.procedure
+                        );
                     }
                     continue;
                 }
@@ -335,7 +350,9 @@ impl SdvTypeMappingParser {
                     .insert(unit_type.clone(), SomeIpTypeMapping::new(type_definition));
             }
             Err(e) => {
-                error!("Error processing a SDV topic mapping while parsing type definition for unit type {unit_type:?}, {e:?}");
+                error!(
+                    "Error processing a SDV topic mapping while parsing type definition for unit type {unit_type:?}, {e:?}"
+                );
                 return None;
             }
         };
@@ -344,13 +361,15 @@ impl SdvTypeMappingParser {
             Topic_mapping::SimpleMapping(simple_mapping) => {
                 let Ok(someip_eventgroup_id) = u16::try_from(simple_mapping.group_id) else {
                     error!(
-                        "Error processing a SDV topic simple mapping, eventgroup ID {} for unit type {:?} out of bounds, skipping", simple_mapping.group_id, unit_type
+                        "Error processing a SDV topic simple mapping, eventgroup ID {} for unit type {:?} out of bounds, skipping",
+                        simple_mapping.group_id, unit_type
                     );
                     return None;
                 };
                 let Ok(someip_event_id) = u16::try_from(simple_mapping.event_id) else {
                     error!(
-                        "Error processing a SDV topic simple mapping, event ID {} for unit type {:?} out of bounds, skipping", simple_mapping.event_id, unit_type
+                        "Error processing a SDV topic simple mapping, event ID {} for unit type {:?} out of bounds, skipping",
+                        simple_mapping.event_id, unit_type
                     );
                     return None;
                 };
@@ -359,7 +378,9 @@ impl SdvTypeMappingParser {
                     Some(multipub_topic_info) => {
                         let multipub_service_instance_id = multipub_topic_info.someip_instance_id;
                         let Ok(instance_id) = u16::try_from(multipub_service_instance_id) else {
-                            error!("Error processing a multipub topic, instance ID out of range! {multipub_service_instance_id}");
+                            error!(
+                                "Error processing a multipub topic, instance ID out of range! {multipub_service_instance_id}"
+                            );
                             return None;
                         };
                         multipub_service_instance_info.instance_id = instance_id;
@@ -416,7 +437,8 @@ impl SdvTypeMappingParser {
             };
             let Ok(someip_method_id) = u16::try_from(ff_method.method_id) else {
                 error!(
-                    "Error processing a SDV topic F&F mapping, method ID {} in service ID {} out of bounds, skipping", ff_method.method_id, ff_method.service_id
+                    "Error processing a SDV topic F&F mapping, method ID {} in service ID {} out of bounds, skipping",
+                    ff_method.method_id, ff_method.service_id
                 );
                 continue;
             };
@@ -435,17 +457,17 @@ mod tests {
     use vsidl_v1::someip::some_ip_mapping::SdvTypeMapping;
     use vsidl_v1::someip::some_ip_mapping::UnitType as VsidlUnitType;
 
-    use vsidl_v1::someip::some_ip_mapping::sdv_type_mapping::rpc_interface::Method;
-    use vsidl_v1::someip::some_ip_mapping::sdv_type_mapping::topic::Topic_mapping;
-    use vsidl_v1::someip::some_ip_mapping::sdv_type_mapping::topic::{
-        MultipubTopicInfo, SimpleTopicMapping,
-    };
     use vsidl_v1::someip::some_ip_mapping::sdv_type_mapping::Interface_type as SdvInterfaceType;
     use vsidl_v1::someip::some_ip_mapping::sdv_type_mapping::RpcInterface as VsidlRpcInterface;
     use vsidl_v1::someip::some_ip_mapping::sdv_type_mapping::SdvServiceUnitMapping as VsidlSdvServiceUnitMapping;
     use vsidl_v1::someip::some_ip_mapping::sdv_type_mapping::ServiceUnitId as VsidlServiceUnitId;
     use vsidl_v1::someip::some_ip_mapping::sdv_type_mapping::SomeIpFFMethod as VsidlSomeIpFFMethod;
     use vsidl_v1::someip::some_ip_mapping::sdv_type_mapping::Topic;
+    use vsidl_v1::someip::some_ip_mapping::sdv_type_mapping::rpc_interface::Method;
+    use vsidl_v1::someip::some_ip_mapping::sdv_type_mapping::topic::Topic_mapping;
+    use vsidl_v1::someip::some_ip_mapping::sdv_type_mapping::topic::{
+        MultipubTopicInfo, SimpleTopicMapping,
+    };
 
     use someip_config::serde_config::ffi::{Endianness, LenFieldSize, SomeIpConfig, StringType};
 

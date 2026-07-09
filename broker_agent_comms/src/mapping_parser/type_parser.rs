@@ -19,7 +19,7 @@ use someip_serde_reflect::{
 };
 use vsidl_v1::someip_type::some_ip_type::LengthFieldSize;
 use vsidl_v1::someip_type::some_ip_type::Someip_type;
-use vsidl_v1::someip_type::some_ip_type::{some_ip_string::StringEncoding, SomeIpPrimitive};
+use vsidl_v1::someip_type::some_ip_type::{SomeIpPrimitive, some_ip_string::StringEncoding};
 
 pub(crate) struct TypeParser {}
 
@@ -195,14 +195,14 @@ mod tests {
         SomeIpStringTypeDefinition, SomeIpStructFieldTypeDefinition, SomeIpStructTypeDefinition,
     };
 
-    use vsidl_v1::someip_type::some_ip_type::some_ip_array::Array_length;
-    use vsidl_v1::someip_type::some_ip_type::some_ip_string::{StringEncoding, String_length};
-    use vsidl_v1::someip_type::some_ip_type::some_ip_struct::SomeIpStructField;
+    use vsidl_v1::someip_type::SomeIpType;
     use vsidl_v1::someip_type::some_ip_type::LengthFieldSize;
+    use vsidl_v1::someip_type::some_ip_type::some_ip_array::Array_length;
+    use vsidl_v1::someip_type::some_ip_type::some_ip_string::{String_length, StringEncoding};
+    use vsidl_v1::someip_type::some_ip_type::some_ip_struct::SomeIpStructField;
     use vsidl_v1::someip_type::some_ip_type::{
         SomeIpArray, SomeIpPrimitive, SomeIpString, SomeIpStruct,
     };
-    use vsidl_v1::someip_type::SomeIpType;
 
     use crate::mapping_parser::type_parser::TypeParser;
 

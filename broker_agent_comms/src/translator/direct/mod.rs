@@ -15,10 +15,10 @@
 mod incoming;
 mod valid_mappings;
 
-pub(crate) use incoming::group_metadata;
-pub(crate) use incoming::metadata;
 pub(crate) use incoming::DirectTranslator;
 pub(crate) use incoming::ProtoFormatData;
+pub(crate) use incoming::group_metadata;
+pub(crate) use incoming::metadata;
 
 use crate::translator::direct::incoming::ISomeIpReader;
 use anyhow::bail;

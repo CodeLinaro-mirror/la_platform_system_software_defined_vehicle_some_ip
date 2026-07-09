@@ -14,7 +14,7 @@
 
 use sdv_wire_format::reflection::codec::api::protobuf::IProtobufWriter;
 
-use crate::translator::direct::{incoming::reader::ISomeIpReader, SomeIpSizeType};
+use crate::translator::direct::{SomeIpSizeType, incoming::reader::ISomeIpReader};
 
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub(crate) struct StringTypeMetadata {
@@ -49,8 +49,8 @@ impl StringTypeMetadata {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::translator::direct::incoming::SomeIpReader;
     use crate::translator::direct::SomeIpSizeType;
+    use crate::translator::direct::incoming::SomeIpReader;
     use byteorder::{BigEndian, WriteBytesExt};
     use sdv_wire_format::reflection::codec::api::protobuf::PublicationWriter;
     use someip_config::serde_config::ffi::LenFieldSize;

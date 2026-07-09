@@ -40,8 +40,8 @@ use someip_config::serde_config::ffi::{Endianness, SomeIpConfig};
 use tokio::runtime::Builder;
 use tokio::runtime::Runtime;
 
-use crate::agent::protocol_mapping::TypeMapping;
 use crate::agent::SomeIpBroker;
+use crate::agent::protocol_mapping::TypeMapping;
 use crate::benchmark::benchmark_api::IBenchmark;
 use crate::benchmark::benchmark_dumpsys::BenchmarkDumpsys;
 use crate::binder_load_indicators::load_indicators::LoadIndicatorsBinderConnection;

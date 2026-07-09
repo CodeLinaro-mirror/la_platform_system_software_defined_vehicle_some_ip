@@ -27,10 +27,10 @@ use someip_config::serde_config::ffi::SomeIpConfig;
 
 use vsidl_v1::someip::SomeIpMapping;
 
-use vsidl_v1::someip::some_ip_mapping::sdv_type_mapping::ServiceUnitId as VsidlServiceUnitId;
-use vsidl_v1::someip::some_ip_mapping::some_ip_service_mapping::SdVersionDrivenBehavior;
 use vsidl_v1::someip::some_ip_mapping::Mapping_type;
 use vsidl_v1::someip::some_ip_mapping::SomeIpServiceMapping;
+use vsidl_v1::someip::some_ip_mapping::sdv_type_mapping::ServiceUnitId as VsidlServiceUnitId;
+use vsidl_v1::someip::some_ip_mapping::some_ip_service_mapping::SdVersionDrivenBehavior;
 
 use crate::agent::protocol_mapping::BrokerMapping;
 use crate::agent::protocol_mapping::TypeMapping;
@@ -102,12 +102,17 @@ impl IMappingParser for BrokerMappingParser {
                         .set_unit_type_name(&sdv_type_mapping.unit_type.type_name)
                         .build()
                     else {
-                        error!("Encountered error while building Unit Type object for SOME/IP service mapping, Unit Type {:?}", sdv_type_mapping.unit_type);
+                        error!(
+                            "Encountered error while building Unit Type object for SOME/IP service mapping, Unit Type {:?}",
+                            sdv_type_mapping.unit_type
+                        );
                         continue;
                     };
 
                     if seen_sdv_types.contains(&unit_type) {
-                        error!("Error processing a SOME/IP mapping, found duplicate definition for Unit Type {unit_type:?}");
+                        error!(
+                            "Error processing a SOME/IP mapping, found duplicate definition for Unit Type {unit_type:?}"
+                        );
                         continue;
                     }
                     seen_sdv_types.insert(unit_type);
@@ -150,7 +155,11 @@ impl BrokerMappingParser {
         {
             // We only accept one mapping for services that have their SD behavior set to Minimum Minor Version
             if seen_someip_services.contains_key(&service_mapping_key) {
-                anyhow::bail!("Error processing a SOME/IP mapping, found duplicate definition for service with ID {}, major version {}", someip_service_mapping.someip_service_id, someip_service_mapping.version_major);
+                anyhow::bail!(
+                    "Error processing a SOME/IP mapping, found duplicate definition for service with ID {}, major version {}",
+                    someip_service_mapping.someip_service_id,
+                    someip_service_mapping.version_major
+                );
             }
         } else {
             let is_duplicate = seen_someip_services
@@ -160,7 +169,12 @@ impl BrokerMappingParser {
                 })
                 .unwrap_or(false);
             if is_duplicate {
-                anyhow::bail!("Error processing a SOME/IP mapping, found duplicate definition for service with ID {}, major version {} and minor version {}", someip_service_mapping.someip_service_id, someip_service_mapping.version_major, someip_service_mapping.version_minor);
+                anyhow::bail!(
+                    "Error processing a SOME/IP mapping, found duplicate definition for service with ID {}, major version {} and minor version {}",
+                    someip_service_mapping.someip_service_id,
+                    someip_service_mapping.version_major,
+                    someip_service_mapping.version_minor
+                );
             }
         }
         Ok(())
@@ -239,17 +253,17 @@ mod tests {
 
     use super::*;
     use vsidl_v1::someip::some_ip_mapping::{
-        sdv_type_mapping::{
-            topic::{SimpleTopicMapping, Topic_mapping},
-            Interface_type, SdvServiceUnitMapping, ServiceUnitId, Topic,
-        },
         Mapping_type, SdvTypeMapping, SomeIpServiceMapping, UnitType as VsidlUnitType,
+        sdv_type_mapping::{
+            Interface_type, SdvServiceUnitMapping, ServiceUnitId, Topic,
+            topic::{SimpleTopicMapping, Topic_mapping},
+        },
     };
 
-    use vsidl_v1::someip::some_ip_mapping::some_ip_instance_implementation::event::Event_type;
-    use vsidl_v1::someip::some_ip_mapping::some_ip_instance_implementation::event::SimpleEvent;
     use vsidl_v1::someip::some_ip_mapping::some_ip_instance_implementation::Event;
     use vsidl_v1::someip::some_ip_mapping::some_ip_instance_implementation::Interface_type as SomeIpInterfaceType;
+    use vsidl_v1::someip::some_ip_mapping::some_ip_instance_implementation::event::Event_type;
+    use vsidl_v1::someip::some_ip_mapping::some_ip_instance_implementation::event::SimpleEvent;
     use vsidl_v1::someip::some_ip_mapping::{SomeIpInstanceImplementation, SomeIpInstanceMapping};
 
     use someip_config::serde_config::ffi::{Endianness, LenFieldSize, SomeIpConfig, StringType};
@@ -606,12 +620,14 @@ mod tests {
     fn test_should_process_minimum_minor_version_new_service() {
         let mapping = create_test_someip_service_mapping(1, 1, 10);
         let seen_services = HashMap::new();
-        assert!(BrokerMappingParser::should_process_someip_service_mapping(
-            &mapping,
-            SdMinorVersionMode::MinimumMinorVersion,
-            &seen_services
-        )
-        .is_ok());
+        assert!(
+            BrokerMappingParser::should_process_someip_service_mapping(
+                &mapping,
+                SdMinorVersionMode::MinimumMinorVersion,
+                &seen_services
+            )
+            .is_ok()
+        );
     }
 
     #[test]
@@ -619,12 +635,14 @@ mod tests {
         let mapping = create_test_someip_service_mapping(1, 1, 10);
         let mut seen_services = HashMap::new();
         seen_services.entry((1, 1)).or_insert_with(HashSet::new).insert(5);
-        assert!(BrokerMappingParser::should_process_someip_service_mapping(
-            &mapping,
-            SdMinorVersionMode::MinimumMinorVersion,
-            &seen_services
-        )
-        .is_err());
+        assert!(
+            BrokerMappingParser::should_process_someip_service_mapping(
+                &mapping,
+                SdMinorVersionMode::MinimumMinorVersion,
+                &seen_services
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -632,12 +650,14 @@ mod tests {
         // 0xFFFFFFFF is the "any" minor version
         let mapping = create_test_someip_service_mapping(1, 1, 0xFFFFFFFF);
         let seen_services = HashMap::new();
-        assert!(BrokerMappingParser::should_process_someip_service_mapping(
-            &mapping,
-            SdMinorVersionMode::ExactOrAnyMinorVersion,
-            &seen_services
-        )
-        .is_ok());
+        assert!(
+            BrokerMappingParser::should_process_someip_service_mapping(
+                &mapping,
+                SdMinorVersionMode::ExactOrAnyMinorVersion,
+                &seen_services
+            )
+            .is_ok()
+        );
     }
 
     #[test]
@@ -645,24 +665,28 @@ mod tests {
         let mapping = create_test_someip_service_mapping(1, 1, 0xFFFFFFFF);
         let mut seen_services = HashMap::new();
         seen_services.entry((1, 1)).or_insert_with(HashSet::new).insert(5);
-        assert!(BrokerMappingParser::should_process_someip_service_mapping(
-            &mapping,
-            SdMinorVersionMode::ExactOrAnyMinorVersion,
-            &seen_services
-        )
-        .is_err());
+        assert!(
+            BrokerMappingParser::should_process_someip_service_mapping(
+                &mapping,
+                SdMinorVersionMode::ExactOrAnyMinorVersion,
+                &seen_services
+            )
+            .is_err()
+        );
     }
 
     #[test]
     fn test_should_process_exact_minor_version_new_service() {
         let mapping = create_test_someip_service_mapping(1, 1, 10);
         let seen_services = HashMap::new();
-        assert!(BrokerMappingParser::should_process_someip_service_mapping(
-            &mapping,
-            SdMinorVersionMode::ExactOrAnyMinorVersion,
-            &seen_services
-        )
-        .is_ok());
+        assert!(
+            BrokerMappingParser::should_process_someip_service_mapping(
+                &mapping,
+                SdMinorVersionMode::ExactOrAnyMinorVersion,
+                &seen_services
+            )
+            .is_ok()
+        );
     }
 
     #[test]
@@ -670,12 +694,14 @@ mod tests {
         let mapping = create_test_someip_service_mapping(1, 1, 10);
         let mut seen_services = HashMap::new();
         seen_services.entry((1, 1)).or_insert_with(HashSet::new).insert(5);
-        assert!(BrokerMappingParser::should_process_someip_service_mapping(
-            &mapping,
-            SdMinorVersionMode::ExactOrAnyMinorVersion,
-            &seen_services
-        )
-        .is_ok());
+        assert!(
+            BrokerMappingParser::should_process_someip_service_mapping(
+                &mapping,
+                SdMinorVersionMode::ExactOrAnyMinorVersion,
+                &seen_services
+            )
+            .is_ok()
+        );
     }
 
     #[test]
@@ -683,11 +709,13 @@ mod tests {
         let mapping = create_test_someip_service_mapping(1, 1, 10);
         let mut seen_services = HashMap::new();
         seen_services.entry((1, 1)).or_insert_with(HashSet::new).insert(10);
-        assert!(BrokerMappingParser::should_process_someip_service_mapping(
-            &mapping,
-            SdMinorVersionMode::ExactOrAnyMinorVersion,
-            &seen_services
-        )
-        .is_err());
+        assert!(
+            BrokerMappingParser::should_process_someip_service_mapping(
+                &mapping,
+                SdMinorVersionMode::ExactOrAnyMinorVersion,
+                &seen_services
+            )
+            .is_err()
+        );
     }
 }

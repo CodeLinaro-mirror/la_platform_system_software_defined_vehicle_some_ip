@@ -18,8 +18,8 @@ use google_sdv_someip_load_indicators::aidl::google::sdv::someip_load_indicators
 };
 
 use log::warn;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{ffi::CStr, io::Write};
 
 const LOAD_INDICATORS_BINDER_ID: &str =
