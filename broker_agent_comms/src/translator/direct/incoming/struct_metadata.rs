@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use anyhow::bail;
 use anyhow::Context;
+use anyhow::bail;
 use protobuf::rt::WireType;
 use sdv_wire_format::reflection::codec::api::protobuf::IProtobufWriter;
 use someip_config::serde_config::ffi::LenFieldSize;
@@ -137,7 +137,9 @@ impl StructTypeMetadata {
                     let _ = someip_reader.advance_by(size - read_bytes);
                 }
                 std::cmp::Ordering::Greater => {
-                    bail!("Malformed data for SOME/IP message: SOME/IP struct serialized length exceeded specified length in header")
+                    bail!(
+                        "Malformed data for SOME/IP message: SOME/IP struct serialized length exceeded specified length in header"
+                    )
                 }
             }
         }

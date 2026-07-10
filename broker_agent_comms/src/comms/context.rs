@@ -21,6 +21,7 @@ use log::{error, info};
 use mockall::automock;
 use tokio_stream::{StreamExt, StreamMap};
 
+use sdv_comms::ContextRef;
 use sdv_comms::id::ServiceFqin;
 use sdv_comms::rpc::Client;
 use sdv_comms::rpc::ClientOptions;
@@ -32,7 +33,6 @@ use sdv_comms::sd::ServiceUnitChangeEvent;
 use sdv_comms::sd::ServiceUnitDefinition;
 use sdv_comms::sd::UnitMetadata;
 use sdv_comms::sd::UnitType;
-use sdv_comms::ContextRef;
 
 use sdv_comms::dt::Publisher;
 use sdv_comms::dt::Subscriber;
@@ -40,10 +40,10 @@ use sdv_comms::dt::SubscriberOptions;
 use sdv_comms::id::UnitIdentifier;
 use sdv_comms::sd::UnitRegistrationArgs;
 
-use crate::agent::protocol_mapping::SdvIdentifier;
 use crate::agent::AvailabilityMessage;
 use crate::agent::IAvailabilityNotifier;
 use crate::agent::ServiceType;
+use crate::agent::protocol_mapping::SdvIdentifier;
 
 #[automock]
 #[async_trait]
@@ -113,7 +113,9 @@ impl SdvCommsContext {
                 })
                 .await
             {
-                error!("Failed to notify listener about availability change of SDV service {sud:?}. Error {e:?}");
+                error!(
+                    "Failed to notify listener about availability change of SDV service {sud:?}. Error {e:?}"
+                );
             }
         }
     }

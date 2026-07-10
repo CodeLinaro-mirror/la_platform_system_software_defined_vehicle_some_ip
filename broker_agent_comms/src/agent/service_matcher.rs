@@ -102,11 +102,7 @@ impl<T> SomeIpServiceMap<T> {
                 });
             }
         }
-        if self.exact_match_map.contains_key(someip_service) {
-            Some(*someip_service)
-        } else {
-            None
-        }
+        if self.exact_match_map.contains_key(someip_service) { Some(*someip_service) } else { None }
     }
 }
 

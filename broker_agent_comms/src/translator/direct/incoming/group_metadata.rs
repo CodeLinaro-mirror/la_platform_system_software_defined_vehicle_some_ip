@@ -422,8 +422,8 @@ mod tests {
     use crate::translator::direct::incoming::reader::SomeIpReader;
     use byteorder::{BigEndian, WriteBytesExt};
     use protobuf::descriptor::{
-        field_descriptor_proto::{Label, Type},
         DescriptorProto, FieldDescriptorProto, FileDescriptorProto,
+        field_descriptor_proto::{Label, Type},
     };
     use protobuf::reflect::FileDescriptor;
     use sdv_config_provider::vsidl_provider_api::{PublicationDescriptor, SizeMetadata};
@@ -546,11 +546,11 @@ mod tests {
 
         let mut someip_data = vec![];
         someip_data.write_u8(10).unwrap(); // outer field 1
-                                           // inner struct
+        // inner struct
         someip_data.write_u8(4).unwrap(); // inner struct length
         someip_data.write_u16::<BigEndian>(20).unwrap(); // inner field 1
         someip_data.write_u16::<BigEndian>(30).unwrap(); // inner field 2
-                                                         //
+        //
         someip_data.write_u8(40).unwrap(); // outer field 3
 
         let mut reader = SomeIpReader::<BigEndian>::new(&someip_data);

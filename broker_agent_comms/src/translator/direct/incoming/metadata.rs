@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use anyhow::bail;
 use anyhow::Context;
+use anyhow::bail;
 use protobuf::reflect::{FieldDescriptor, RuntimeFieldType, RuntimeType};
 use protobuf::{descriptor::field_descriptor_proto::Type, reflect::MessageDescriptor};
 use sdv_config_provider::vsidl_provider_api::PublicationDescriptor;
@@ -26,12 +26,12 @@ use someip_serde_reflect::{
 use crate::agent::protocol_mapping::SomeIpTypeMapping;
 use crate::translator::direct::incoming::primitive_metadata::PrimitiveTypeMetadata;
 use crate::translator::direct::{
+    SomeIpSizeType,
     incoming::{
         array_metadata::ArrayTypeMetadata,
         string_metadata::StringTypeMetadata,
         struct_metadata::{FieldMetadata, FieldTypeMetadata, StructTypeMetadata},
     },
-    SomeIpSizeType,
 };
 
 #[derive(Debug)]
@@ -166,7 +166,11 @@ impl SomeIpMetadataBuilder {
             match field.field_type {
                 SomeIpMessageTypeDefinition::PRIMITIVE(primitive_type_def) => {
                     if is_repeated {
-                        bail!("Cannot map a SOME/IP primitive type to a repeated field. Field name: \"{}\", proto message name: {}", field.field_name, message_descriptor.full_name())
+                        bail!(
+                            "Cannot map a SOME/IP primitive type to a repeated field. Field name: \"{}\", proto message name: {}",
+                            field.field_name,
+                            message_descriptor.full_name()
+                        )
                     }
                     let primitive_type_metadata = Self::build_primitive_type_metadata(
                         primitive_type_def,
@@ -188,17 +192,23 @@ impl SomeIpMetadataBuilder {
                 }
                 SomeIpMessageTypeDefinition::STRING(ref string_type_def) => {
                     if is_repeated {
-                        bail!("Cannot map a SOME/IP string type to a repeated field. Field name: \"{}\", proto message name: \"{}\"", field.field_name, message_descriptor.full_name())
+                        bail!(
+                            "Cannot map a SOME/IP string type to a repeated field. Field name: \"{}\", proto message name: \"{}\"",
+                            field.field_name,
+                            message_descriptor.full_name()
+                        )
                     }
-                    let string_type_metadata =
-                        Self::build_string_type_metadata(string_type_def, protobuf_field_type)
-                            .with_context(|| {
-                                format!(
+                    let string_type_metadata = Self::build_string_type_metadata(
+                        string_type_def,
+                        protobuf_field_type,
+                    )
+                    .with_context(|| {
+                        format!(
                             "Error parsing field with name: \"{}\", in proto message: \"{}\"",
                             field.field_name,
                             message_descriptor.full_name()
                         )
-                            })?;
+                    })?;
 
                     let field_metadata = FieldMetadata::new(
                         field_number,
@@ -229,22 +239,32 @@ impl SomeIpMetadataBuilder {
                 }
                 SomeIpMessageTypeDefinition::STRUCT(ref struct_type_def) => {
                     if is_repeated {
-                        bail!("Cannot map a SOME/IP struct type to a repeated field. Field name: \"{}\", proto message name: \"{}\"", field.field_name, message_descriptor.full_name())
+                        bail!(
+                            "Cannot map a SOME/IP struct type to a repeated field. Field name: \"{}\", proto message name: \"{}\"",
+                            field.field_name,
+                            message_descriptor.full_name()
+                        )
                     }
                     let RuntimeType::Message(message_descriptor) =
                         field_descriptor.singular_runtime_type()
                     else {
-                        bail!("SOME/IP structs can only map to protobuf messages. Field name: \"{}\", proto message name: \"{}\"", field.field_name, message_descriptor.full_name())
+                        bail!(
+                            "SOME/IP structs can only map to protobuf messages. Field name: \"{}\", proto message name: \"{}\"",
+                            field.field_name,
+                            message_descriptor.full_name()
+                        )
                     };
-                    let struct_field_type =
-                        Self::build_struct_type_metadata(&message_descriptor, struct_type_def)
-                            .with_context(|| {
-                                format!(
+                    let struct_field_type = Self::build_struct_type_metadata(
+                        &message_descriptor,
+                        struct_type_def,
+                    )
+                    .with_context(|| {
+                        format!(
                             "Error parsing field with name: \"{}\", in proto message: \"{}\"",
                             field.field_name,
                             message_descriptor.full_name()
                         )
-                            })?;
+                    })?;
 
                     let field_metadata = FieldMetadata::new(
                         field_number,
@@ -294,12 +314,20 @@ impl SomeIpMetadataBuilder {
 
         if !is_repeated {
             if protobuf_field_type != Type::TYPE_BYTES {
-                bail!("SOME/IP array types can only be mapped to repeated fields or to bytes fields - found {:?} for field {:?}", protobuf_field_type, field_descriptor.name())
+                bail!(
+                    "SOME/IP array types can only be mapped to repeated fields or to bytes fields - found {:?} for field {:?}",
+                    protobuf_field_type,
+                    field_descriptor.name()
+                )
             }
             if SomeIpMessageTypeDefinition::PRIMITIVE(SomeIpPrimitiveTypeDefinition::U8)
                 != *array_type_definition.array_type
             {
-                bail!("Only an array of SOME/IP u8 can map to a protobuf bytes field, found {:?} for field {:?}", array_type_definition.array_type, field_descriptor.name())
+                bail!(
+                    "Only an array of SOME/IP u8 can map to a protobuf bytes field, found {:?} for field {:?}",
+                    array_type_definition.array_type,
+                    field_descriptor.name()
+                )
             }
             Ok(ArrayTypeMetadata::new_bytes(size_type))
         } else {
@@ -321,12 +349,20 @@ impl SomeIpMetadataBuilder {
                 SomeIpMessageTypeDefinition::ARRAY(ref some_ip_array_type_definition) => {
                     // this can only be a repeated bytes field
                     if protobuf_field_type != Type::TYPE_BYTES {
-                        bail!("SOME/IP 2d arrays can only be mapped to a repeated bytes field - found {:?} for field {:?}", protobuf_field_type, field_descriptor.name())
+                        bail!(
+                            "SOME/IP 2d arrays can only be mapped to a repeated bytes field - found {:?} for field {:?}",
+                            protobuf_field_type,
+                            field_descriptor.name()
+                        )
                     }
                     if SomeIpMessageTypeDefinition::PRIMITIVE(SomeIpPrimitiveTypeDefinition::U8)
                         != *some_ip_array_type_definition.array_type
                     {
-                        bail!("Only a 2d array of SOME/IP u8 can map to a repeated bytes field - found {:?} for field {:?}", some_ip_array_type_definition.array_type, field_descriptor.name())
+                        bail!(
+                            "Only a 2d array of SOME/IP u8 can map to a repeated bytes field - found {:?} for field {:?}",
+                            some_ip_array_type_definition.array_type,
+                            field_descriptor.name()
+                        )
                     }
                     let nested_size_type = SomeIpSizeType::new(
                         some_ip_array_type_definition.fixed_length,
@@ -338,7 +374,11 @@ impl SomeIpMetadataBuilder {
                     let RuntimeFieldType::Repeated(RuntimeType::Message(message_descriptor)) =
                         field_descriptor.runtime_field_type()
                     else {
-                        bail!("SOME/IP structs can only map to protobuf messages - found {} for field {:?}", field_descriptor, field_descriptor.name())
+                        bail!(
+                            "SOME/IP structs can only map to protobuf messages - found {} for field {:?}",
+                            field_descriptor,
+                            field_descriptor.name()
+                        )
                     };
                     let struct_type = Self::build_struct_type_metadata(
                         &message_descriptor,
@@ -363,7 +403,7 @@ mod tests {
     use super::*;
     use crate::translator::direct::incoming::array_metadata::ArrayType;
     use protobuf::descriptor::{
-        field_descriptor_proto::Label, DescriptorProto, FieldDescriptorProto, FileDescriptorProto,
+        DescriptorProto, FieldDescriptorProto, FileDescriptorProto, field_descriptor_proto::Label,
     };
     use protobuf::reflect::FileDescriptor;
     use sdv_config_provider::vsidl_provider_api::SizeMetadata;

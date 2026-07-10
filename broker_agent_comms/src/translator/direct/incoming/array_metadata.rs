@@ -18,12 +18,12 @@ use sdv_wire_format::reflection::codec::api::protobuf::IProtobufWriter;
 use someip_serde_reflect::SomeIpPrimitiveTypeDefinition;
 
 use crate::translator::direct::{
+    SomeIpSizeType,
     incoming::{
         reader::ISomeIpReader, string_metadata::StringTypeMetadata,
         struct_metadata::StructTypeMetadata,
     },
     valid_mappings::{TRANSLATION_OPERATION_INDICES, VALID_PRIMITIVE_TYPE_MAPPINGS},
-    SomeIpSizeType,
 };
 
 #[derive(Debug, PartialEq, Clone)]
@@ -127,7 +127,9 @@ impl ArrayTypeMetadata {
                     read_bytes = someip_reader.num_read_bytes() - start_index;
                 }
                 if read_bytes != someip_array_byte_size {
-                    bail!("Array size exceeded specified length - specified length: {someip_array_byte_size}, read bytes: {read_bytes}")
+                    bail!(
+                        "Array size exceeded specified length - specified length: {someip_array_byte_size}, read bytes: {read_bytes}"
+                    )
                 }
                 Ok(())
             }
@@ -143,7 +145,9 @@ impl ArrayTypeMetadata {
                     read_bytes = someip_reader.num_read_bytes() - start_index;
                 }
                 if read_bytes != someip_array_byte_size {
-                    bail!("Array size exceeded specified length - specified length: {someip_array_byte_size}, read bytes: {read_bytes}")
+                    bail!(
+                        "Array size exceeded specified length - specified length: {someip_array_byte_size}, read bytes: {read_bytes}"
+                    )
                 }
                 Ok(())
             }
@@ -160,7 +164,9 @@ impl ArrayTypeMetadata {
                     read_bytes = someip_reader.num_read_bytes() - start_index;
                 }
                 if read_bytes != someip_array_byte_size {
-                    bail!("Array size exceeded specified length - specified length: {someip_array_byte_size}, read bytes: {read_bytes}")
+                    bail!(
+                        "Array size exceeded specified length - specified length: {someip_array_byte_size}, read bytes: {read_bytes}"
+                    )
                 }
                 Ok(())
             }
@@ -1402,9 +1408,9 @@ impl ArrayTypeMetadata {
 mod tests {
     use super::*;
     use crate::translator::direct::incoming::{
+        SomeIpReader,
         primitive_metadata::PrimitiveTypeMetadata,
         struct_metadata::{FieldMetadata, FieldTypeMetadata},
-        SomeIpReader,
     };
     use byteorder::{BigEndian, ByteOrder, WriteBytesExt};
     use protobuf::CodedOutputStream;
@@ -2075,7 +2081,9 @@ mod tests {
             )
             .expect("Metadata must be created");
             let ArrayType::Primitive(translation_index) = array_type_metadata.array_type else {
-                panic!("Unexpected array type created for SOME/IP type {someip_type:?} and protobuf type {protobuf_type:?}.")
+                panic!(
+                    "Unexpected array type created for SOME/IP type {someip_type:?} and protobuf type {protobuf_type:?}."
+                )
             };
 
             assert_eq!(translation_index, *index);

@@ -194,9 +194,9 @@ mod tests {
         SomeIpService::SomeIpService, SomeIpServiceVersion::SomeIpServiceVersion,
     };
 
+    use crate::agent::SomeIpBroker;
     use crate::agent::protocol_mapping::SomeIpServiceInstanceInfo;
     use crate::agent::protocol_mapping::*;
-    use crate::agent::SomeIpBroker;
     use crate::pubsub::EventNotificationCallback;
     use crate::rpc::RpcRequestCallback;
     use crate::service_discovery::AvailabilityCallback;

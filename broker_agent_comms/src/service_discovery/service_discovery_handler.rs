@@ -19,9 +19,9 @@ use std::sync::Arc;
 
 use sdv_comms::sd::UnitType;
 
+use crate::agent::IAvailabilityNotifier;
 use crate::agent::protocol_mapping::SdvIdentifier;
 use crate::agent::protocol_mapping::SomeIpServiceInstanceInfo;
-use crate::agent::IAvailabilityNotifier;
 use crate::comms::ISdvCommsContext;
 use crate::comms::ISomeIpStackContext;
 use crate::service_discovery::AvailabilityCallback;
@@ -115,11 +115,11 @@ mod tests {
     use someip_config::broker_params::SdMinorVersionMode;
     use std::sync::Arc;
 
+    use crate::agent::MockIAvailabilityNotifier;
     use crate::agent::protocol_mapping::SdvIdentifier;
     use crate::agent::protocol_mapping::SdvServiceUnitId;
     use crate::agent::protocol_mapping::ServiceFqinInternal;
     use crate::agent::protocol_mapping::SomeIpServiceInstanceInfo;
-    use crate::agent::MockIAvailabilityNotifier;
 
     use crate::comms::{MockISdvCommsContext, MockISomeIpStackContext};
     use crate::service_discovery::{IServiceDiscoveryHandler, ServiceDiscoveryHandler};

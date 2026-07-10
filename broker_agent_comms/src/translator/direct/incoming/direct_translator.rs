@@ -16,13 +16,13 @@ use byteorder::ByteOrder;
 use sdv_vsidl_common::proto_size_utils::compute_message_length_including_header;
 use sdv_wire_format::reflection::codec::api::protobuf::{PublicationWriter, RpcWriter};
 
+use crate::translator::direct::ISomeIpReader;
 use crate::translator::direct::incoming::group_metadata::SomeIpGroupPublicationMetadata;
 use crate::translator::direct::incoming::group_reader::SomeIpGroupReader;
 use crate::translator::direct::incoming::proto_format_data::ProtoFormatData;
 use crate::translator::direct::incoming::reader::SomeIpReader;
 use crate::translator::direct::incoming::struct_metadata::StructTypeMetadata;
 use crate::translator::direct::metadata::SomeIpPublicationMetadata;
-use crate::translator::direct::ISomeIpReader;
 
 pub(crate) struct DirectTranslator<B: ByteOrder> {
     _marker: std::marker::PhantomData<B>,
@@ -133,8 +133,8 @@ mod tests {
         struct_metadata::{FieldMetadata, FieldTypeMetadata, StructTypeMetadata},
     };
     use byteorder::BigEndian;
-    use protobuf::descriptor::field_descriptor_proto::Type;
     use protobuf::CodedOutputStream;
+    use protobuf::descriptor::field_descriptor_proto::Type;
     use someip_config::serde_config::ffi::LenFieldSize;
     use someip_serde_reflect::SomeIpPrimitiveTypeDefinition;
 

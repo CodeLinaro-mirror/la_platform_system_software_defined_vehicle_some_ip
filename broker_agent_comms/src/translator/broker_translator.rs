@@ -30,9 +30,9 @@ use crate::agent::protocol_mapping::MessageTranslationMode;
 use crate::agent::protocol_mapping::SomeIpTypeMapping;
 use crate::agent::protocol_mapping::TypeMapping;
 use crate::benchmark::benchmark_api::IBenchmark;
+use crate::translator::TranslationError;
 use crate::translator::direct::DirectTranslator;
 use crate::translator::direct::ProtoFormatData;
-use crate::translator::TranslationError;
 use crate::translator::{SomeIpDescriptorId, SomeIpDescriptorStore};
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -160,7 +160,9 @@ impl<B: ByteOrder + Send + Sync> BrokerTranslator<B> {
                     ));
                 };
                 let Some(rpc_metadata) = method_map.get(&method) else {
-                    return Err(anyhow::anyhow!("Unable to find SOME/IP type definition for method {method} in unit type {unit_type}"));
+                    return Err(anyhow::anyhow!(
+                        "Unable to find SOME/IP type definition for method {method} in unit type {unit_type}"
+                    ));
                 };
                 Ok(&rpc_metadata.0)
             }
@@ -171,7 +173,9 @@ impl<B: ByteOrder + Send + Sync> BrokerTranslator<B> {
                     ));
                 };
                 let Some(rpc_metadata) = method_map.get(&method) else {
-                    return Err(anyhow::anyhow!("Unable to find SOME/IP type definition for method {method} in unit type {unit_type}"));
+                    return Err(anyhow::anyhow!(
+                        "Unable to find SOME/IP type definition for method {method} in unit type {unit_type}"
+                    ));
                 };
                 Ok(&rpc_metadata.1)
             }
@@ -243,7 +247,9 @@ impl<B: ByteOrder + Send + Sync> IBrokerTranslator for BrokerTranslator<B> {
             if publication_descriptor.get_message_translation_mode()
                 == MessageTranslationMode::DynamicLibrary
             {
-                return Err(anyhow::anyhow!("Dynamic library loading is deprecated for SOME/IP translation, use REFLECTION or INTERPRET_AS_BYTES instead"));
+                return Err(anyhow::anyhow!(
+                    "Dynamic library loading is deprecated for SOME/IP translation, use REFLECTION or INTERPRET_AS_BYTES instead"
+                ));
             }
             // Manually construct a length-delimited protobuf message containing a single bytes field.
             // The final buffer structure is:
@@ -424,6 +430,9 @@ pub mod tests {
         SomeIpStructFieldTypeDefinition, SomeIpStructTypeDefinition,
     };
 
+    use crate::BenchmarkDumpsys;
+    use crate::DirectTranslator;
+    use crate::SomeIpDescriptorStore;
     use crate::agent::protocol_mapping::ProtocolMapping;
     use crate::agent::protocol_mapping::RpcMethodMappingInfo;
     use crate::agent::protocol_mapping::SomeIpRpcMappingInfo;
@@ -435,9 +444,6 @@ pub mod tests {
     use crate::translator::RpcMode;
     use crate::translator::SomeIpDescriptorId;
     use crate::translator::{BrokerTranslator, IBrokerTranslator, TranslationMode};
-    use crate::BenchmarkDumpsys;
-    use crate::DirectTranslator;
-    use crate::SomeIpDescriptorStore;
     use protobuf::MessageField;
     use protobuf::{Message, MessageFull};
     use sdv_core_core_services_unit_someip_broker_test_test_protos::message::*;
@@ -1147,9 +1153,15 @@ pub mod tests {
         for _i in 0..10000 {
             // The translator returns the following bytes:
             // [15, 8, 165, 211, 3, 17, 184, 30, 133, 235, 81, 140, 130, 64, 24, 100, 0, 0, 0, 0, 0]
-            assert!(broker_translator
-                .translate_from_someip_to_protobuf_topic(&unit_type, &input_message, &descriptor_id)
-                .is_ok())
+            assert!(
+                broker_translator
+                    .translate_from_someip_to_protobuf_topic(
+                        &unit_type,
+                        &input_message,
+                        &descriptor_id
+                    )
+                    .is_ok()
+            )
         }
         let time_taken = start_time.elapsed();
         assert_eq!(Duration::ZERO, time_taken);
@@ -1256,9 +1268,11 @@ pub mod tests {
 
         let start_time = Instant::now();
         for _i in 0..10000 {
-            assert!(broker_translator
-                .translate_someip_group_event(&input_message, &descriptor_id)
-                .is_ok());
+            assert!(
+                broker_translator
+                    .translate_someip_group_event(&input_message, &descriptor_id)
+                    .is_ok()
+            );
         }
         let time_taken = start_time.elapsed();
         assert_eq!(Duration::ZERO, time_taken);
@@ -1387,7 +1401,10 @@ pub mod tests {
             TranslationMode::RpcRequest(method_name) => method_name,
             TranslationMode::RpcResponse(method_name) => method_name,
             TranslationMode::Topic => {
-                assert_eq!("TranslationMode::Topic found, should be TranslationMode::RpcRequest or TranslationMode::RpcResponse", "");
+                assert_eq!(
+                    "TranslationMode::Topic found, should be TranslationMode::RpcRequest or TranslationMode::RpcResponse",
+                    ""
+                );
                 return;
             }
         };

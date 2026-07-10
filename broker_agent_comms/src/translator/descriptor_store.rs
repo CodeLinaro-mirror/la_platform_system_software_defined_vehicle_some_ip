@@ -21,6 +21,7 @@ use std::sync::Arc;
 use sdv_comms::id::ServiceFqin;
 use sdv_config_provider::vsidl_provider_api::{PublicationDescriptor, VsidlConfigProvider};
 
+use crate::TypeMapping;
 use crate::agent::protocol_mapping::MessageTranslationMode;
 use crate::agent::protocol_mapping::ProtocolMapping;
 use crate::agent::protocol_mapping::SdvServiceUnitInterface;
@@ -33,7 +34,6 @@ use crate::translator::direct::group_metadata::SomeIpGroupPublicationMetadata;
 use crate::translator::direct::metadata::SomeIpMetadataBuilder;
 use crate::translator::direct::metadata::SomeIpPublicationMetadata;
 use crate::translator::direct::metadata::SomeIpRpcMetadata;
-use crate::TypeMapping;
 
 #[derive(Copy, Clone, Debug, Eq, Hash, PartialEq)]
 pub(crate) enum RpcMode {
@@ -140,10 +140,10 @@ impl SomeIpDescriptorStore {
                         Ok(descriptor) => descriptor,
                         Err(e) => {
                             log::error!(
-                                    "Unable to build fetch rpc descriptor for unit type {:?} and method {:?}: {e}",
-                                    service_unit.unit_type,
-                                    rpc_info.sdv_method_name
-                                );
+                                "Unable to build fetch rpc descriptor for unit type {:?} and method {:?}: {e}",
+                                service_unit.unit_type,
+                                rpc_info.sdv_method_name
+                            );
                             continue;
                         }
                     };
@@ -387,8 +387,8 @@ impl SomeIpDescriptorStore {
                     }
                     Err(e) => {
                         log::error!(
-                                "Unable to build group publication metadata for event {event_id:?} - {e:#?}"
-                            );
+                            "Unable to build group publication metadata for event {event_id:?} - {e:#?}"
+                        );
                     }
                 }
             }
