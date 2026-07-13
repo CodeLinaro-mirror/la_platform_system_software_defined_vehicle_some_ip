@@ -107,7 +107,7 @@ async fn run_broker_agent() -> anyhow::Result<()> {
     dm.set_self_fqin(broker_fqin.to_string());
     let benchmark_dumpsys =
         Arc::new(BenchmarkDumpsys::<UnitType>::new(SOMEIP_REPORT_WINDOW_DELTA_T));
-    dm.add_reporter("SOME/IP Broker Translation Benchmark", &benchmark_dumpsys);
+    dm.add_reporter("SOME/IP Broker Translation Benchmark", Arc::downgrade(&benchmark_dumpsys));
 
     let descriptor_store = SomeIpDescriptorStore::create(
         &broker_mapping.protocol_mapping,
