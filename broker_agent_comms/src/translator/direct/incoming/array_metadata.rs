@@ -85,6 +85,17 @@ impl ArrayTypeMetadata {
         Self { someip_size_type, array_type: ArrayType::Struct(struct_type_metadata) }
     }
 
+    pub(crate) fn skip_data<'input_lt, R: ISomeIpReader<'input_lt>>(
+        &self,
+        someip_reader: &mut R,
+    ) -> anyhow::Result<()> {
+        let someip_array_byte_size =
+            self.someip_size_type.get_size_from_someip_format(someip_reader)?;
+        someip_reader.available_for_unchecked_reads(someip_array_byte_size)?;
+        someip_reader.advance_by(someip_array_byte_size);
+        Ok(())
+    }
+
     pub(crate) fn translate_data<
         'input_lt,
         'output_lt,

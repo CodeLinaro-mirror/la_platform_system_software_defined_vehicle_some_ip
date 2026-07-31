@@ -732,4 +732,28 @@ mod tests {
         // --- Assert ---
         assert_eq!(result.get_vec(), expected_outer_payload);
     }
+
+    #[test]
+    fn test_translate_publication_skip_translation() {
+        let translator = DirectTranslator::<BigEndian>::new();
+        let field1 = primitive_field(1, SomeIpPrimitiveTypeDefinition::U32, Type::TYPE_UINT32);
+        let mut field2 = primitive_field(2, SomeIpPrimitiveTypeDefinition::U32, Type::TYPE_UINT32);
+        field2.skip_translation = true;
+        let field3 = primitive_field(3, SomeIpPrimitiveTypeDefinition::U32, Type::TYPE_UINT32);
+
+        let metadata =
+            StructTypeMetadata::new(LenFieldSize::ZeroBytes, vec![field1, field2, field3]);
+
+        // wire format: field1=1, field2=999 (0x03E7), field3=3
+        let someip_data: &[u8] = &[0, 0, 0, 1, 0, 0, 3, 231, 0, 0, 0, 3];
+        let sdv_publication_size = 12;
+        let someip_publication = SomeIpPublicationMetadata::new(metadata, sdv_publication_size);
+
+        let result = translator.translate_publication(someip_data, &someip_publication).unwrap();
+
+        // Output should only contain field 1 (tag 1: 0x08, val 1) and field 3 (tag 3: 0x18, val 3)
+        // Length of protobuf payload is 4 bytes.
+        let expected_data: &[u8] = &[4, 8, 1, 24, 3, 0, 0, 0, 0, 0, 0, 0, 0];
+        assert_eq!(result.get_data(), expected_data);
+    }
 }
