@@ -17,11 +17,11 @@ mod direct_translator;
 pub(crate) mod group_metadata;
 mod group_reader;
 pub(crate) mod metadata;
-mod primitive_metadata;
+pub(crate) mod primitive_metadata;
 mod proto_format_data;
 mod reader;
 mod string_metadata;
-mod struct_metadata;
+pub(crate) mod struct_metadata;
 
 pub(crate) use direct_translator::DirectTranslator;
 pub(crate) use proto_format_data::ProtoFormatData;
