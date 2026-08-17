@@ -36,7 +36,7 @@ use sdv_comms::sd::UnitType;
 use sdv_config_provider::{vsidl_provider, vsidl_provider_api::VsidlConfigProvider};
 use sdv_debug_utils::DebugBinderConnection;
 use someip_config::broker_params::SdMinorVersionMode;
-use someip_config::serde_config::ffi::{Endianness, SomeIpConfig};
+use someip_config::serde_config::ffi::{Endianness, LenFieldSize, SomeIpConfig};
 use tokio::runtime::Builder;
 use tokio::runtime::Runtime;
 
@@ -48,7 +48,7 @@ use crate::benchmark::benchmark_dumpsys::BenchmarkDumpsys;
 use crate::binder_load_indicators::load_indicators::LoadIndicatorsBinderConnection;
 use crate::comms::SdvCommsContext;
 use crate::comms::SomeIpStackContextFactoryImpl;
-use crate::config::BrokerConfig;
+use crate::config::{BrokerConfig, SomeIpTranslationDefaults};
 use crate::mapping_parser::{BrokerMappingParser, IMappingParser};
 use crate::pubsub::{IPubSubHandler, PubSubHandler};
 use crate::rpc::{IRpcHandler, RpcHandler};
@@ -80,10 +80,38 @@ fn main() -> anyhow::Result<()> {
 async fn run_broker_agent() -> anyhow::Result<()> {
     binder::ProcessState::start_thread_pool();
 
-    let broker_config = get_broker_config();
+    let mut broker_config = get_broker_config();
+
+    // Load SomeIpTranslationDefaults from SBR APEX, fallback to BrokerConfig defaults if not present
+    let someip_defaults = match crate::config::load_someip_defaults_from_sbr(
+        BROKER_PACKAGE,
+        BROKER_BUNDLE,
+    ) {
+        Ok(defaults) => {
+            log::info!("Successfully loaded SOME/IP defaults from APEX via SBR: {defaults:?}");
+            defaults
+        }
+        Err(e) => {
+            log::warn!(
+                "Failed to load SOME/IP defaults from SBR APEX ({e:#}), falling back to BrokerConfig defaults"
+            );
+            SomeIpTranslationDefaults {
+                endianness: broker_config.serialization_config.endianness,
+                string_encoding: broker_config.serialization_config.string_type,
+                string_length_field_size: broker_config.serialization_config.len_field_size,
+                array_length_field_size: broker_config.serialization_config.len_field_size,
+                struct_length_field_size: LenFieldSize::ZeroBytes,
+                default_sd_minor_version_mode: broker_config.default_sd_minor_version_mode,
+            }
+        }
+    };
+
+    broker_config.serialization_config.endianness = someip_defaults.endianness;
+    broker_config.serialization_config.string_type = someip_defaults.string_encoding;
+
     let mapping_parser = create_mapping_parser(
         broker_config.serialization_config,
-        broker_config.default_sd_minor_version_mode,
+        someip_defaults.default_sd_minor_version_mode,
     );
 
     let fqin_builder = ServiceFqin::builder();
@@ -125,6 +153,7 @@ async fn run_broker_agent() -> anyhow::Result<()> {
         &broker_mapping.type_mapping,
         &vsidl_provider,
         &broker_fqin,
+        &someip_defaults,
     )
     .await;
 
@@ -135,11 +164,12 @@ async fn run_broker_agent() -> anyhow::Result<()> {
         descriptor_store,
         broker_mapping.type_mapping,
         broker_config.serialization_config,
+        someip_defaults.endianness,
         Some(benchmark_dumpsys),
     )?;
 
     let sd_handler =
-        create_sd_handler(sdv_comms_context.clone(), broker_config.default_sd_minor_version_mode);
+        create_sd_handler(sdv_comms_context.clone(), someip_defaults.default_sd_minor_version_mode);
     let pubsub_handler = create_pubsub_handler(
         sdv_comms_context.clone(),
         translator.clone(),
@@ -186,9 +216,10 @@ fn create_translator(
     descriptor_store: SomeIpDescriptorStore,
     type_mapping: TypeMapping,
     someip_config: SomeIpConfig,
+    endianness: Endianness,
     benchmark: Option<Arc<dyn IBenchmark<UnitType>>>,
 ) -> anyhow::Result<Arc<dyn IBrokerTranslator + Send + Sync>> {
-    match someip_config.endianness {
+    match endianness {
         Endianness::BigEndian => Ok(Arc::new(BrokerTranslator::new(
             vsidl_provider,
             descriptor_store,

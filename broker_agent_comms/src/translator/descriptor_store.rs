@@ -35,6 +35,7 @@ use crate::agent::protocol_mapping::SomeIpEventMappingType;
 use crate::agent::protocol_mapping::SomeIpMethod;
 use crate::agent::protocol_mapping::SomeIpRpcMappingInfo;
 use crate::agent::protocol_mapping::SomeIpServiceInstanceMapping;
+use crate::config::SomeIpTranslationDefaults;
 use crate::translator::direct::group_metadata::SomeIpGroupPublicationMetadata;
 use crate::translator::direct::metadata::SomeIpMetadataBuilder;
 use crate::translator::direct::metadata::SomeIpPublicationMetadata;
@@ -98,6 +99,7 @@ impl SomeIpDescriptorStore {
         type_mapping: &TypeMapping,
         config_provider: &dyn VsidlConfigProvider,
         broker_fqin: &ServiceFqin,
+        defaults: &SomeIpTranslationDefaults,
     ) -> Self {
         let mut publication_by_unit_type = HashMap::new();
         let mut rpc_by_unit_type = HashMap::new();
@@ -128,6 +130,7 @@ impl SomeIpDescriptorStore {
             &mut rpc_by_unit_type,
             config_provider,
             broker_fqin,
+            defaults,
             &mut descriptor_store,
         )
         .await;
@@ -137,6 +140,7 @@ impl SomeIpDescriptorStore {
             &mut publication_by_unit_type,
             config_provider,
             broker_fqin,
+            defaults,
             &mut descriptor_store,
         )
         .await;
@@ -150,6 +154,7 @@ impl SomeIpDescriptorStore {
         rpc_by_unit_type: &mut HashMap<(UnitType, String), Arc<RpcMethodDescriptor>>,
         config_provider: &dyn VsidlConfigProvider,
         broker_fqin: &ServiceFqin,
+        defaults: &SomeIpTranslationDefaults,
         descriptor_store: &mut SomeIpDescriptorStore,
     ) {
         for service_instance in someip_service_instances {
@@ -216,6 +221,7 @@ impl SomeIpDescriptorStore {
                             &annotated_descriptor,
                             config_provider,
                             broker_fqin,
+                            defaults,
                         )
                         .await
                     {
@@ -340,6 +346,7 @@ impl SomeIpDescriptorStore {
                             &group_parts_descriptors,
                             config_provider,
                             broker_fqin,
+                            defaults,
                         )
                         .await
                     {
@@ -414,6 +421,7 @@ impl SomeIpDescriptorStore {
                         annotated_descriptor.as_ref(),
                         config_provider,
                         broker_fqin,
+                        defaults,
                     )
                     .await
                     {
@@ -436,6 +444,7 @@ impl SomeIpDescriptorStore {
         publication_by_unit_type: &mut HashMap<UnitType, Arc<PublicationDescriptor>>,
         config_provider: &dyn VsidlConfigProvider,
         broker_fqin: &ServiceFqin,
+        defaults: &SomeIpTranslationDefaults,
         descriptor_store: &mut SomeIpDescriptorStore,
     ) {
         for service_unit in sdv_service_units.iter() {
@@ -497,6 +506,7 @@ impl SomeIpDescriptorStore {
                         annotated_descriptor.as_ref(),
                         config_provider,
                         broker_fqin,
+                        defaults,
                     )
                     .await
                     {
@@ -1036,6 +1046,7 @@ mod tests {
             &TypeMapping::default(),
             &vsidl_provider,
             &broker_fqin,
+            &SomeIpTranslationDefaults::default(),
         )
         .await;
 
@@ -1095,6 +1106,7 @@ mod tests {
             &type_mapping,
             &vsidl_provider,
             &broker_fqin,
+            &SomeIpTranslationDefaults::default(),
         )
         .await;
 
@@ -1162,6 +1174,7 @@ mod tests {
             &type_mapping,
             &vsidl_provider,
             &broker_fqin,
+            &SomeIpTranslationDefaults::default(),
         )
         .await;
 
@@ -1272,6 +1285,7 @@ mod tests {
             &TypeMapping::default(),
             &vsidl_provider,
             &broker_fqin,
+            &SomeIpTranslationDefaults::default(),
         )
         .await;
 
@@ -1332,6 +1346,7 @@ mod tests {
             &TypeMapping::default(),
             &vsidl_provider,
             &broker_fqin,
+            &SomeIpTranslationDefaults::default(),
         )
         .await;
 
@@ -1420,6 +1435,7 @@ mod tests {
             &type_mapping,
             &config_provider,
             &broker_fqin,
+            &SomeIpTranslationDefaults::default(),
         )
         .await;
 
@@ -1518,6 +1534,7 @@ mod tests {
             &type_mapping,
             &config_provider,
             &broker_fqin,
+            &SomeIpTranslationDefaults::default(),
         )
         .await;
 
@@ -1612,6 +1629,7 @@ mod tests {
             &TypeMapping::default(),
             &vsidl_provider,
             &broker_fqin,
+            &SomeIpTranslationDefaults::default(),
         )
         .await;
 
@@ -1804,6 +1822,7 @@ mod tests {
             &TypeMapping::default(),
             &vsidl_provider,
             &broker_fqin,
+            &SomeIpTranslationDefaults::default(),
         )
         .await;
 

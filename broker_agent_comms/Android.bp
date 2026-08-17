@@ -65,6 +65,7 @@ rust_defaults {
         "liblazy_static",
         "libsdv_wire_format",
         "google.sdv.someip_load_indicators-V1-rust",
+        "google.sdv.service_bundles_registry-V3-rust",
     ],
     proc_macros: [
         "libasync_trait",

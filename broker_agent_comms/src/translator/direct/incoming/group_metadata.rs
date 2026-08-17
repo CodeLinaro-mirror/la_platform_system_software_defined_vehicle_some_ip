@@ -26,6 +26,7 @@ use someip_serde_reflect::{
 };
 use vsidl_v1::type_mapping::exts;
 
+use crate::config::SomeIpTranslationDefaults;
 use crate::translator::direct::incoming::metadata::SomeIpMetadataBuilder;
 use crate::translator::direct::incoming::reader::{ISomeIpReader, SomeIpReader};
 use crate::translator::direct::incoming::struct_metadata::{FieldMetadata, StructTypeMetadata};
@@ -425,6 +426,7 @@ impl SomeIpGroupPublicationMetadataBuilder {
         annotated_descriptor: &MessageDescriptor,
         config_provider: &dyn VsidlConfigProvider,
         broker_fqin: &ServiceFqin,
+        defaults: &SomeIpTranslationDefaults,
     ) -> anyhow::Result<(StructGroupMetadata, Vec<FieldDescriptor>)> {
         let message_config = exts::message_config.get(&annotated_descriptor.proto().options);
 
@@ -433,7 +435,7 @@ impl SomeIpGroupPublicationMetadataBuilder {
             .and_then(|config| config.len_field_size.as_ref())
             .and_then(|size| size.enum_value().ok())
             .map(|size| SomeIpMetadataBuilder::map_length_field_size(Some(size)))
-            .unwrap_or(LenFieldSize::ZeroBytes);
+            .unwrap_or(defaults.struct_length_field_size);
 
         let field_descriptors: Vec<FieldDescriptor> = if let Some(ref config) = message_config {
             if !config.field_numbers.is_empty() {
@@ -468,8 +470,10 @@ impl SomeIpGroupPublicationMetadataBuilder {
             let protobuf_field_type = annotated_field.proto().type_();
 
             if is_repeated || protobuf_field_type == Type::TYPE_BYTES {
-                let size_type =
-                    SomeIpMetadataBuilder::build_array_size_type_from_annotations(annotated_field)?;
+                let size_type = SomeIpMetadataBuilder::build_array_size_type_from_annotations(
+                    annotated_field,
+                    defaults.array_length_field_size,
+                )?;
                 group_fields.push(FieldTypeGroupMetadata::LengthDelimited(size_type));
             } else if protobuf_field_type == Type::TYPE_MESSAGE {
                 let RuntimeType::Message(nested_annotated_msg) =
@@ -503,12 +507,14 @@ impl SomeIpGroupPublicationMetadataBuilder {
                         &nested_msg,
                         config_provider,
                         broker_fqin,
+                        defaults,
                     ))
                     .await?;
                 group_fields.push(FieldTypeGroupMetadata::Struct(nested_group_meta));
             } else if protobuf_field_type == Type::TYPE_STRING {
                 let size_type = SomeIpMetadataBuilder::build_string_size_type_from_annotations(
                     annotated_field,
+                    defaults.string_length_field_size,
                 )?;
                 group_fields.push(FieldTypeGroupMetadata::LengthDelimited(size_type));
             } else {
@@ -531,12 +537,14 @@ impl SomeIpGroupPublicationMetadataBuilder {
         group_parts_descriptors: &[(&PublicationDescriptor, Option<&MessageDescriptor>)],
         config_provider: &dyn VsidlConfigProvider,
         broker_fqin: &ServiceFqin,
+        defaults: &SomeIpTranslationDefaults,
     ) -> anyhow::Result<SomeIpGroupPublicationMetadata> {
         let (group_event_metadata, event_fields) =
             Self::build_group_event_struct_metadata_from_annotations(
                 annotated_event_descriptor,
                 config_provider,
                 broker_fqin,
+                defaults,
             )
             .await?;
 
@@ -605,6 +613,7 @@ impl SomeIpGroupPublicationMetadataBuilder {
                         &incoming_field,
                         config_provider,
                         broker_fqin,
+                        defaults,
                     )
                     .await
                     .with_context(|| {
@@ -1136,6 +1145,7 @@ mod tests {
                 &group_parts_descriptors,
                 &mock_provider,
                 &broker_fqin,
+                &SomeIpTranslationDefaults::default(),
             )
             .await
             .unwrap();
@@ -1205,6 +1215,7 @@ mod tests {
                 &group_parts_descriptors,
                 &mock_provider,
                 &broker_fqin,
+                &SomeIpTranslationDefaults::default(),
             )
             .await
             .unwrap();
@@ -1283,6 +1294,7 @@ mod tests {
                 &group_parts_descriptors,
                 &mock_provider,
                 &broker_fqin,
+                &SomeIpTranslationDefaults::default(),
             )
             .await
             .unwrap();
@@ -1296,5 +1308,104 @@ mod tests {
         assert_eq!(fields.len(), 2);
         assert!(!fields[0].skip_translation);
         assert!(!fields[1].skip_translation);
+    }
+
+    #[tokio::test]
+    async fn test_build_group_publication_metadata_from_annotations_custom_defaults() {
+        use protobuf::Message;
+        use someip_config::broker_params::SdMinorVersionMode;
+        use someip_config::serde_config::ffi::{Endianness, StringType};
+        use vsidl_v1::type_mapping::SplitMessage;
+        use vsidl_v1::type_mapping::split_message::MessageMapping;
+        use vsidl_v1::type_mapping::split_message::message_mapping::FieldMapping;
+
+        let mut group_event_msg = DescriptorProto::new();
+        group_event_msg.set_name("GroupEventWithDefaults".to_string());
+        group_event_msg.field.push(make_field(
+            "name",
+            1,
+            Type::TYPE_STRING,
+            Label::LABEL_OPTIONAL,
+            None,
+        ));
+        group_event_msg.field.push(make_field(
+            "items",
+            2,
+            Type::TYPE_UINT32,
+            Label::LABEL_REPEATED,
+            None,
+        ));
+
+        let mut split_message = SplitMessage::new();
+        let mut part1_mapping = MessageMapping::new();
+        part1_mapping.message_name = "test.Part1".to_string();
+        let mut f1 = FieldMapping::new();
+        f1.field_number = 1;
+        f1.target_field_number = 1;
+        part1_mapping.fields.push(f1);
+        let mut f2 = FieldMapping::new();
+        f2.field_number = 2;
+        f2.target_field_number = 2;
+        part1_mapping.fields.push(f2);
+        split_message.messages.push(part1_mapping);
+
+        group_event_msg
+            .options
+            .mut_or_insert_default()
+            .mut_unknown_fields()
+            .add_length_delimited(50301, split_message.write_to_bytes().unwrap());
+
+        let mut file_proto = file_descriptor_for_test();
+        file_proto.message_type.push(group_event_msg);
+
+        let file_desc = FileDescriptor::new_dynamic(file_proto.clone(), &[]).unwrap();
+        let group_event_desc =
+            file_desc.message_by_package_relative_name("GroupEventWithDefaults").unwrap();
+
+        let pub_desc1 = get_publication_descriptor(&file_proto, "Part1");
+        let group_parts_descriptors = vec![(&pub_desc1, None)];
+
+        let mock_provider = MockVsidlConfigProvider::new();
+        let broker_fqin = test_broker_fqin();
+
+        let custom_defaults = SomeIpTranslationDefaults {
+            endianness: Endianness::LittleEndian,
+            string_encoding: StringType::UTF_16_LE,
+            string_length_field_size: LenFieldSize::TwoBytes,
+            array_length_field_size: LenFieldSize::OneByte,
+            struct_length_field_size: LenFieldSize::FourBytes,
+            default_sd_minor_version_mode: SdMinorVersionMode::MinimumMinorVersion,
+        };
+
+        let builder = SomeIpGroupPublicationMetadata::builder();
+        let metadata = builder
+            .build_group_publication_metadata_from_annotations(
+                &group_event_desc,
+                &group_parts_descriptors,
+                &mock_provider,
+                &broker_fqin,
+                &custom_defaults,
+            )
+            .await
+            .unwrap();
+
+        // Group event struct should use custom struct_length_field_size (FourBytes)
+        assert_eq!(metadata.group_event_metadata.someip_len_field_size, LenFieldSize::FourBytes);
+
+        // Field 1 (string) should use custom string_length_field_size (TwoBytes)
+        assert_eq!(
+            metadata.group_event_metadata.fields[0],
+            FieldTypeGroupMetadata::LengthDelimited(SomeIpSizeType::VARIABLE(
+                LenFieldSize::TwoBytes
+            ))
+        );
+
+        // Field 2 (array) should use custom array_length_field_size (OneByte)
+        assert_eq!(
+            metadata.group_event_metadata.fields[1],
+            FieldTypeGroupMetadata::LengthDelimited(SomeIpSizeType::VARIABLE(
+                LenFieldSize::OneByte
+            ))
+        );
     }
 }

@@ -860,6 +860,7 @@ mod tests {
                 &group_parts_descriptors,
                 &mock_provider,
                 &broker_fqin,
+                &crate::config::SomeIpTranslationDefaults::default(),
             )
             .await
             .unwrap();
@@ -1016,6 +1017,7 @@ mod tests {
                 &group_parts_descriptors,
                 &mock_provider,
                 &broker_fqin,
+                &crate::config::SomeIpTranslationDefaults::default(),
             )
             .await
             .unwrap();
