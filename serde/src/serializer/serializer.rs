@@ -14,9 +14,9 @@
 
 use byteorder::{ByteOrder, WriteBytesExt};
 
+use serde::Serializer as SerdeSerializer;
 use serde::ser::Impossible;
 use serde::ser::SerializeSeq;
-use serde::Serializer as SerdeSerializer;
 
 use someip_config::serde_config::ffi::{Endianness, SomeIpConfig};
 
@@ -211,9 +211,9 @@ impl<'serializer_lt, B: ByteOrder> SerdeSerializer
                     2 => self.serialize_u16(0)?,
                     4 => self.serialize_u32(0)?,
                     _ => {
-                        return Err(SomeIpSerializeError::Failure(
-                            format!("Internal error, serialize_seq: unknown length field size {len_field_size} for dynamic size data")
-                        ));
+                        return Err(SomeIpSerializeError::Failure(format!(
+                            "Internal error, serialize_seq: unknown length field size {len_field_size} for dynamic size data"
+                        )));
                     }
                 }
                 Ok(SomeIpSeqSerializer {
@@ -329,11 +329,9 @@ impl<B: ByteOrder> SerializeSeq for SomeIpSeqSerializer<'_, B> {
                                 ));
                             }
                         };
-                        let mut i = dynamic_size_seq_data.starting_index;
-                        for el in serialized_length {
-                            self.serializer.output[i] = el;
-                            i += 1;
-                        }
+                        let start = dynamic_size_seq_data.starting_index;
+                        self.serializer.output[start..start + 2]
+                            .copy_from_slice(&serialized_length);
                     } else {
                         return Err(SomeIpSerializeError::Failure(
                             "Internal error, invalid SOME/IP seq value length index".to_string(),
@@ -357,11 +355,9 @@ impl<B: ByteOrder> SerializeSeq for SomeIpSeqSerializer<'_, B> {
                                 ));
                             }
                         };
-                        let mut i = dynamic_size_seq_data.starting_index;
-                        for el in serialized_length {
-                            self.serializer.output[i] = el;
-                            i += 1;
-                        }
+                        let start = dynamic_size_seq_data.starting_index;
+                        self.serializer.output[start..start + 4]
+                            .copy_from_slice(&serialized_length);
                     } else {
                         return Err(SomeIpSerializeError::Failure(
                             "Internal error, invalid SOME/IP seq value length index".to_string(),
