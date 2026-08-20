@@ -2066,7 +2066,7 @@ mod tests {
         someip_data.extend_from_slice(&someip_array_data);
 
         // Check that every created primitive array metadata points to the correct function
-        for (_, index) in TRANSLATION_OPERATION_INDICES.iter() {
+        for index in TRANSLATION_OPERATION_INDICES.values() {
             let (someip_type, protobuf_type) =
                 ArrayTranslatorTable::<SomeIpReader<'_, BigEndian>, PublicationWriter<'_>>::OPS
                     [*index as usize]
