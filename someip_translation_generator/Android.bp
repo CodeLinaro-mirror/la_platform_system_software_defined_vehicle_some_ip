@@ -26,6 +26,7 @@ rust_defaults {
         "libvsidl_v1_parser",
         "libvsidl_v1_proto_rs",
         "libanyhow",
+        "libserde",
         "libchrono",
         "libclap",
         "libprotobuf",
