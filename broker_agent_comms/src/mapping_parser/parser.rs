@@ -36,6 +36,8 @@ use crate::agent::protocol_mapping::BrokerMapping;
 use crate::agent::protocol_mapping::TypeMapping;
 use crate::mapping_parser::sdv_parser::SdvTypeMappingParser;
 use crate::mapping_parser::someip_parser::SomeIpServiceMappingParser;
+use crate::mapping_parser::v2_sdv_parser::V2SdvToSomeIpParser;
+use crate::mapping_parser::v2_someip_parser::V2SomeIpToSdvParser;
 
 use crate::agent::protocol_mapping::ProtocolMapping;
 use crate::agent::protocol_mapping::SdvServiceUnitId;
@@ -44,12 +46,24 @@ use crate::agent::protocol_mapping::ServiceFqinInternal;
 #[automock]
 pub(crate) trait IMappingParser {
     fn parse_mappings(&self, mappings: Vec<SomeIpMapping>) -> BrokerMapping;
+    fn parse_someip_to_sdv_mappings(
+        &self,
+        mappings: &[vsidl_v1::id_mapping::SomeIpToSdv],
+        protocol_mapping: &mut ProtocolMapping,
+    );
+    fn parse_sdv_to_someip_mappings(
+        &self,
+        mappings: &[vsidl_v1::id_mapping::SdvToSomeIp],
+        protocol_mapping: &mut ProtocolMapping,
+    );
 }
 
 /// Contains logic that allows to build and cache information about protocol mapping.
 pub(crate) struct BrokerMappingParser {
     sdv_type_parser: SdvTypeMappingParser,
     someip_service_parser: SomeIpServiceMappingParser,
+    v2_someip_parser: V2SomeIpToSdvParser,
+    v2_sdv_parser: V2SdvToSomeIpParser,
     default_sd_minor_version_mode: SdMinorVersionMode,
 }
 
@@ -129,6 +143,22 @@ impl IMappingParser for BrokerMappingParser {
         }
         BrokerMapping { protocol_mapping, type_mapping }
     }
+
+    fn parse_someip_to_sdv_mappings(
+        &self,
+        mappings: &[vsidl_v1::id_mapping::SomeIpToSdv],
+        protocol_mapping: &mut ProtocolMapping,
+    ) {
+        self.v2_someip_parser.process_someip_to_sdv(mappings, protocol_mapping);
+    }
+
+    fn parse_sdv_to_someip_mappings(
+        &self,
+        mappings: &[vsidl_v1::id_mapping::SdvToSomeIp],
+        protocol_mapping: &mut ProtocolMapping,
+    ) {
+        self.v2_sdv_parser.process_sdv_to_someip(mappings, protocol_mapping);
+    }
 }
 
 impl BrokerMappingParser {
@@ -139,6 +169,8 @@ impl BrokerMappingParser {
         BrokerMappingParser {
             sdv_type_parser: SdvTypeMappingParser::new(someip_config),
             someip_service_parser: SomeIpServiceMappingParser::new(someip_config),
+            v2_someip_parser: V2SomeIpToSdvParser::new(default_sd_minor_version_mode),
+            v2_sdv_parser: V2SdvToSomeIpParser::new(),
             default_sd_minor_version_mode,
         }
     }

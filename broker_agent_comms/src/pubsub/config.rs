@@ -26,48 +26,15 @@ use sdv_status_rs::SdvResult;
 use google_sdv_someip::aidl::google::sdv::someip::SomeIpService::SomeIpService;
 
 use crate::agent::protocol_mapping::BrokerServiceUnit;
-use crate::agent::protocol_mapping::SdvTopicMappingInfo;
 use crate::agent::protocol_mapping::SomeIpEvent;
 use crate::agent::protocol_mapping::SomeIpEventMappingInfo;
 use crate::agent::protocol_mapping::SomeIpEventMappingType;
 use crate::agent::protocol_mapping::SomeIpMethod;
 
 #[derive(Debug)]
-pub(crate) struct PubSubTopicInfo {
-    pub someip_service: SomeIpService,
-    pub sdv_topic_mapping_info: SdvTopicMappingInfo,
-}
-
-#[derive(Debug)]
 pub(crate) enum IdentifierMode {
     ServiceUnitInfo,
     Soa,
-}
-
-impl PubSubTopicInfo {
-    pub(crate) fn new(
-        someip_service: SomeIpService,
-        sdv_topic_mapping_info: SdvTopicMappingInfo,
-    ) -> Self {
-        PubSubTopicInfo { someip_service, sdv_topic_mapping_info }
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct SdvMultipubTopicInfo {
-    pub someip_service: SomeIpService,
-    pub someip_eventgroup_id: u16,
-    pub someip_event_id: u16,
-}
-
-impl SdvMultipubTopicInfo {
-    pub(crate) fn new(
-        someip_service: SomeIpService,
-        someip_eventgroup_id: u16,
-        someip_event_id: u16,
-    ) -> Self {
-        SdvMultipubTopicInfo { someip_service, someip_eventgroup_id, someip_event_id }
-    }
 }
 
 pub(crate) enum BrokerPublisher {
@@ -131,9 +98,11 @@ impl From<SomeIpEventMappingType> for PubSubEventMappingType {
             SomeIpEventMappingType::SIMPLE(simple_mapping_type) => {
                 PubSubEventMappingType::SIMPLE(simple_mapping_type)
             }
-            SomeIpEventMappingType::GROUP(_, group_infos) => {
+            SomeIpEventMappingType::GROUP(group_mapping) => {
                 // The type definition is unused, since the needed metadata for translation has already been created and cached for use by the translator
-                PubSubEventMappingType::GROUP(group_infos.into_iter().map(|info| info.0).collect())
+                PubSubEventMappingType::GROUP(
+                    group_mapping.service_unit_infos.into_iter().map(|info| info.0).collect(),
+                )
             }
         }
     }
@@ -171,6 +140,9 @@ pub(crate) struct BrokerSoaSubscriberInfo {
     pub message_size: usize,
     // Current count of publishers of this publication
     pub publisher_count: AtomicU32,
+    // Specifies if v2 translation via annotations should be used
+    #[allow(dead_code)]
+    pub use_v2_translation: bool,
 }
 
 pub(crate) struct BrokerSubscriberInfo {
@@ -184,10 +156,23 @@ pub(crate) struct BrokerSubscriberInfo {
     pub message_size: usize,
 }
 
-#[derive(Clone)]
-pub(crate) enum BrokerSubscriberType {
-    SIMPLE(SomeIpEvent),
-    FF(Vec<SomeIpMethod>),
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct BrokerSubscriberType {
+    pub someip_event: Option<SomeIpEvent>,
+    pub ff_methods: Vec<SomeIpMethod>,
+    pub message_mapping: Option<UnitType>,
+}
+
+impl BrokerSubscriberType {
+    #[allow(dead_code)]
+    pub(crate) fn simple(event: SomeIpEvent) -> Self {
+        Self { someip_event: Some(event), ff_methods: Vec::new(), message_mapping: None }
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn ff(ff_methods: Vec<SomeIpMethod>) -> Self {
+        Self { someip_event: None, ff_methods, message_mapping: None }
+    }
 }
 
 /// Identifier for SOME/IP events that the broker is subscribed to.
@@ -252,8 +237,17 @@ impl PollableSubscriber {
     pub(crate) fn get_subscriber_type(&self) -> BrokerSubscriberType {
         match self {
             PollableSubscriber::Single(info) => info.subscriber_type.clone(),
-            PollableSubscriber::MultiPub(info) => BrokerSubscriberType::SIMPLE(info.someip_event),
+            PollableSubscriber::MultiPub(info) => BrokerSubscriberType::simple(info.someip_event),
             PollableSubscriber::Soa(info) => info.subscriber_type.clone(),
+        }
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn is_v2_translation(&self) -> bool {
+        match self {
+            PollableSubscriber::Single(_) => false,
+            PollableSubscriber::MultiPub(_) => false,
+            PollableSubscriber::Soa(info) => info.use_v2_translation,
         }
     }
 }

@@ -52,8 +52,7 @@ use crate::pubsub::EventNotificationCallback;
 use crate::pubsub::config::{
     BrokerMultipubSubscriberInfo, BrokerPublisher, BrokerSoaSubscriberInfo, BrokerSubscriberInfo,
     BrokerSubscriberType, IdentifierMode, PollableSubscriber, PubSubEventMappingInfo,
-    PubSubEventMappingType, PubSubTopicInfo, SdvMultipubTopicInfo, SimplePublisherInfo,
-    SomeIpEventSubscriberInfo, TopicIdentifier,
+    PubSubEventMappingType, SimplePublisherInfo, SomeIpEventSubscriberInfo, TopicIdentifier,
 };
 use crate::translator::IBrokerTranslator;
 use crate::translator::TranslationMode;
@@ -64,7 +63,6 @@ pub(crate) trait IPubSubHandler: Send + Sync {
     fn add_topic_mapping(
         &mut self,
         sdv_identifier: SdvIdentifier,
-        someip_service_instance_info: SomeIpService,
         topic_mapping_info: SdvTopicMappingInfo,
     );
     fn add_multpub_topic_mapping(
@@ -96,8 +94,8 @@ pub(crate) struct PubSubHandler {
     translator: Arc<dyn IBrokerTranslator>,
     dt_polling_interval: Duration,
     broker_publisher_map: Arc<DashMap<SomeIpEventSubscriberInfo, BrokerPublisher>>,
-    sdv_service_mappings: HashMap<SdvIdentifier, PubSubTopicInfo>,
-    sdv_multipub_mappings: HashMap<UnitType, SdvMultipubTopicInfo>,
+    sdv_service_mappings: HashMap<SdvIdentifier, SdvTopicMappingInfo>,
+    sdv_multipub_mappings: HashMap<UnitType, SomeIpEvent>,
     someip_service_mappings: SomeIpServiceMap<Vec<PubSubEventMappingInfo>>,
 }
 
@@ -124,13 +122,9 @@ impl IPubSubHandler for PubSubHandler {
     fn add_topic_mapping(
         &mut self,
         sdv_identifier: SdvIdentifier,
-        someip_service_instance_info: SomeIpService,
         topic_mapping_info: SdvTopicMappingInfo,
     ) {
-        self.sdv_service_mappings.insert(
-            sdv_identifier,
-            PubSubTopicInfo::new(someip_service_instance_info, topic_mapping_info),
-        );
+        self.sdv_service_mappings.insert(sdv_identifier, topic_mapping_info);
     }
 
     fn add_multpub_topic_mapping(
@@ -142,11 +136,7 @@ impl IPubSubHandler for PubSubHandler {
     ) {
         self.sdv_multipub_mappings.insert(
             unit_type,
-            SdvMultipubTopicInfo::new(
-                someip_service_instance_info,
-                someip_eventgroup,
-                someip_event,
-            ),
+            SomeIpEvent::new(someip_service_instance_info, someip_event, someip_eventgroup),
         );
     }
 
@@ -279,7 +269,7 @@ impl PubSubHandler {
     fn find_matching_info(
         &self,
         service_unit_definition: &ServiceUnitDefinition,
-    ) -> Option<(&PubSubTopicInfo, IdentifierMode)> {
+    ) -> Option<(&SdvTopicMappingInfo, IdentifierMode)> {
         for (sdv_identifier, topic_info) in &self.sdv_service_mappings {
             match sdv_identifier {
                 SdvIdentifier::ServiceUnitInfo { service_unit_id } => {
@@ -335,7 +325,7 @@ impl PubSubHandler {
                 multipub_topic_info,
             )
             .await;
-        } else if let Some((pubsub_topic_info, identifier_mode)) =
+        } else if let Some((topic_mapping_info, identifier_mode)) =
             self.find_matching_info(&service_unit_definition)
         {
             self.handle_sdv_topic(
@@ -344,7 +334,7 @@ impl PubSubHandler {
                 available,
                 broker_subscriber_map,
                 broker_soa_subscriber_map,
-                pubsub_topic_info,
+                topic_mapping_info,
                 identifier_mode,
             )
             .await;
@@ -361,7 +351,7 @@ impl PubSubHandler {
         service_unit_definition,
         broker_subscriber_map,
         broker_soa_subscriber_map,
-        pubsub_topic_info
+        topic_mapping_info
     ))]
     async fn handle_sdv_topic(
         &self,
@@ -370,14 +360,14 @@ impl PubSubHandler {
         available: bool,
         broker_subscriber_map: &Arc<DashMap<SdvServiceUnitCommsId, Arc<BrokerSubscriberInfo>>>,
         broker_soa_subscriber_map: &Arc<DashMap<TopicIdentifier, Arc<BrokerSoaSubscriberInfo>>>,
-        pubsub_topic_info: &PubSubTopicInfo,
+        topic_mapping_info: &SdvTopicMappingInfo,
         identifier_mode: IdentifierMode,
     ) {
         if available {
             self.handle_sdv_topic_mapping_info(
                 someip_comms,
                 service_unit_definition,
-                pubsub_topic_info,
+                topic_mapping_info,
                 broker_subscriber_map,
                 broker_soa_subscriber_map,
                 identifier_mode,
@@ -386,19 +376,15 @@ impl PubSubHandler {
         } else {
             match identifier_mode {
                 IdentifierMode::ServiceUnitInfo => {
-                    if let SdvTopicMappingInfo::SimpleMapping {
-                        someip_event_id,
-                        someip_eventgroup_id,
-                    } = pubsub_topic_info.sdv_topic_mapping_info
-                    {
+                    if let Some(event_info) = &topic_mapping_info.someip_event {
                         self.stop_offer_sdv_topic(
                             someip_comms,
-                            &pubsub_topic_info.someip_service,
-                            someip_eventgroup_id,
-                            someip_event_id,
+                            &event_info.someip_service,
+                            event_info.eventgroup_id,
+                            event_info.event_id,
                         )
                         .await;
-                    };
+                    }
 
                     // Subscriber drop impl should be called here
                     let _ = broker_subscriber_map.remove(
@@ -426,19 +412,17 @@ impl PubSubHandler {
                     if prev == 1 {
                         let (_, broker_soa_subscriber_info) = occupied.remove_entry();
 
-                        let BrokerSubscriberType::SIMPLE(someip_event) =
-                            broker_soa_subscriber_info.subscriber_type
-                        else {
-                            return;
-                        };
-
-                        self.stop_offer_sdv_topic(
-                            someip_comms,
-                            &someip_event.someip_service,
-                            someip_event.eventgroup_id,
-                            someip_event.event_id,
-                        )
-                        .await;
+                        if let Some(someip_event) =
+                            &broker_soa_subscriber_info.subscriber_type.someip_event
+                        {
+                            self.stop_offer_sdv_topic(
+                                someip_comms,
+                                &someip_event.someip_service,
+                                someip_event.eventgroup_id,
+                                someip_event.event_id,
+                            )
+                            .await;
+                        }
                     }
                 }
             }
@@ -449,7 +433,7 @@ impl PubSubHandler {
         &self,
         someip_comms: &Arc<dyn ISomeIpStackContext>,
         service_unit_definition: Box<ServiceUnitDefinition>,
-        pubsub_topic_info: &PubSubTopicInfo,
+        topic_mapping_info: &SdvTopicMappingInfo,
         broker_subscriber_map: &Arc<DashMap<SdvServiceUnitCommsId, Arc<BrokerSubscriberInfo>>>,
     ) {
         let message_size = if let UnitMetadata::Publisher(metadata) =
@@ -488,25 +472,20 @@ impl PubSubHandler {
             }
         };
 
-        let mapping_type = match &pubsub_topic_info.sdv_topic_mapping_info {
-            SdvTopicMappingInfo::SimpleMapping { someip_event_id, someip_eventgroup_id } => {
-                self.offer_sdv_topic(
-                    someip_comms,
-                    &pubsub_topic_info.someip_service,
-                    *someip_eventgroup_id,
-                    *someip_event_id,
-                )
-                .await;
-
-                BrokerSubscriberType::SIMPLE(SomeIpEvent::new(
-                    pubsub_topic_info.someip_service,
-                    *someip_event_id,
-                    *someip_eventgroup_id,
-                ))
-            }
-            SdvTopicMappingInfo::FireAndForgetMapping { ff_mapping } => {
-                BrokerSubscriberType::FF(ff_mapping.clone())
-            }
+        let someip_event = topic_mapping_info.someip_event;
+        if let Some(event_info) = &someip_event {
+            self.offer_sdv_topic(
+                someip_comms,
+                &event_info.someip_service,
+                event_info.eventgroup_id,
+                event_info.event_id,
+            )
+            .await;
+        }
+        let mapping_type = BrokerSubscriberType {
+            someip_event,
+            ff_methods: topic_mapping_info.ff_methods.clone(),
+            message_mapping: topic_mapping_info.message_mapping.clone(),
         };
         let map_key = SdvServiceUnitCommsId::from_service_unit_definition(&service_unit_definition);
         broker_subscriber_map.insert(
@@ -524,7 +503,7 @@ impl PubSubHandler {
         &self,
         someip_comms: &Arc<dyn ISomeIpStackContext>,
         service_unit_definition: Box<ServiceUnitDefinition>,
-        pubsub_topic_info: &PubSubTopicInfo,
+        topic_mapping_info: &SdvTopicMappingInfo,
         broker_soa_subscriber_map: &Arc<DashMap<TopicIdentifier, Arc<BrokerSoaSubscriberInfo>>>,
     ) {
         let UnitMetadata::Publisher(publisher_unit_metadata) =
@@ -557,25 +536,20 @@ impl PubSubHandler {
                 return;
             };
 
-            let subscriber_type = match &pubsub_topic_info.sdv_topic_mapping_info {
-                SdvTopicMappingInfo::SimpleMapping { someip_event_id, someip_eventgroup_id } => {
-                    self.offer_sdv_topic(
-                        someip_comms,
-                        &pubsub_topic_info.someip_service,
-                        *someip_eventgroup_id,
-                        *someip_event_id,
-                    )
-                    .await;
-
-                    BrokerSubscriberType::SIMPLE(SomeIpEvent::new(
-                        pubsub_topic_info.someip_service,
-                        *someip_event_id,
-                        *someip_eventgroup_id,
-                    ))
-                }
-                SdvTopicMappingInfo::FireAndForgetMapping { ff_mapping } => {
-                    BrokerSubscriberType::FF(ff_mapping.clone())
-                }
+            let someip_event = topic_mapping_info.someip_event;
+            if let Some(event_info) = &someip_event {
+                self.offer_sdv_topic(
+                    someip_comms,
+                    &event_info.someip_service,
+                    event_info.eventgroup_id,
+                    event_info.event_id,
+                )
+                .await;
+            }
+            let subscriber_type = BrokerSubscriberType {
+                someip_event,
+                ff_methods: topic_mapping_info.ff_methods.clone(),
+                message_mapping: topic_mapping_info.message_mapping.clone(),
             };
 
             let broker_soa_subscriber_info = Arc::new(BrokerSoaSubscriberInfo {
@@ -589,6 +563,7 @@ impl PubSubHandler {
                 subscriber: Mutex::new(subscriber),
                 message_size,
                 publisher_count: AtomicU32::new(1),
+                use_v2_translation: topic_mapping_info.is_v2,
             });
             broker_soa_subscriber_map.insert(topic_identifier, broker_soa_subscriber_info);
         }
@@ -599,7 +574,7 @@ impl PubSubHandler {
         &self,
         someip_comms: &Arc<dyn ISomeIpStackContext>,
         service_unit_definition: Box<ServiceUnitDefinition>,
-        pubsub_topic_info: &PubSubTopicInfo,
+        topic_mapping_info: &SdvTopicMappingInfo,
         broker_subscriber_map: &Arc<DashMap<SdvServiceUnitCommsId, Arc<BrokerSubscriberInfo>>>,
         broker_soa_subscriber_map: &Arc<DashMap<TopicIdentifier, Arc<BrokerSoaSubscriberInfo>>>,
         identifier_mode: IdentifierMode,
@@ -609,7 +584,7 @@ impl PubSubHandler {
                 self.handle_sdv_topic_info_service_unit(
                     someip_comms,
                     service_unit_definition,
-                    pubsub_topic_info,
+                    topic_mapping_info,
                     broker_subscriber_map,
                 )
                 .await;
@@ -618,7 +593,7 @@ impl PubSubHandler {
                 self.handle_sdv_topic_info_soa(
                     someip_comms,
                     service_unit_definition,
-                    pubsub_topic_info,
+                    topic_mapping_info,
                     broker_soa_subscriber_map,
                 )
                 .await;
@@ -639,7 +614,7 @@ impl PubSubHandler {
         service_unit_definition: Box<ServiceUnitDefinition>,
         available: bool,
         broker_multipub_subscriber_map: &Arc<DashMap<UnitType, Arc<BrokerMultipubSubscriberInfo>>>,
-        multipub_topic_info: &SdvMultipubTopicInfo,
+        multipub_topic_info: &SomeIpEvent,
     ) {
         if available {
             self.handle_sdv_multipub_topic_mapping_info(
@@ -662,8 +637,8 @@ impl PubSubHandler {
                     self.stop_offer_sdv_topic(
                         someip_comms,
                         &multipub_topic_info.someip_service,
-                        multipub_topic_info.someip_eventgroup_id,
-                        multipub_topic_info.someip_event_id,
+                        multipub_topic_info.eventgroup_id,
+                        multipub_topic_info.event_id,
                     )
                     .await;
                 }
@@ -675,7 +650,7 @@ impl PubSubHandler {
         &self,
         someip_comms: &Arc<dyn ISomeIpStackContext>,
         service_unit_definition: Box<ServiceUnitDefinition>,
-        multipub_topic_info: &SdvMultipubTopicInfo,
+        multipub_topic_info: &SomeIpEvent,
         broker_multipub_subscriber_map: &Arc<DashMap<UnitType, Arc<BrokerMultipubSubscriberInfo>>>,
     ) {
         let unit_type = service_unit_definition.get_unit_type();
@@ -705,11 +680,7 @@ impl PubSubHandler {
                 return;
             };
             let broker_multipub_subscriber_info = Arc::new(BrokerMultipubSubscriberInfo {
-                someip_event: SomeIpEvent::new(
-                    multipub_topic_info.someip_service,
-                    multipub_topic_info.someip_event_id,
-                    multipub_topic_info.someip_eventgroup_id,
-                ),
+                someip_event: *multipub_topic_info,
                 first_publisher_fqin: service_unit_definition
                     .get_service_bundle_identity()
                     .get_fqin()
@@ -724,8 +695,8 @@ impl PubSubHandler {
             self.offer_sdv_topic(
                 someip_comms,
                 &multipub_topic_info.someip_service,
-                multipub_topic_info.someip_eventgroup_id,
-                multipub_topic_info.someip_event_id,
+                multipub_topic_info.eventgroup_id,
+                multipub_topic_info.event_id,
             )
             .await;
         } else if let Some(broker_multipub_subscriber_info) =
@@ -1167,23 +1138,21 @@ impl PubSubHandler {
                 TranslationMode::Topic,
             )
             .await?;
-        match subscriber_type {
-            BrokerSubscriberType::SIMPLE(event) => {
-                someip_comms.publish(&event.someip_service, event.event_id, someip_bytes).await
-            }
-            BrokerSubscriberType::FF(someip_methods) => {
-                for someip_method in someip_methods {
-                    someip_comms
-                        .rpc_oneway(
-                            &someip_method.someip_service,
-                            someip_method.someip_method_id,
-                            someip_bytes.clone(),
-                        )
-                        .await?;
-                }
-                Ok(())
-            }
+        if let Some(event) = &subscriber_type.someip_event {
+            someip_comms
+                .publish(&event.someip_service, event.event_id, someip_bytes.clone())
+                .await?;
         }
+        for someip_method in &subscriber_type.ff_methods {
+            someip_comms
+                .rpc_oneway(
+                    &someip_method.someip_service,
+                    someip_method.someip_method_id,
+                    someip_bytes.clone(),
+                )
+                .await?;
+        }
+        Ok(())
     }
 }
 
@@ -1191,6 +1160,8 @@ impl PubSubHandler {
 mod tests {
     use super::*;
     use crate::agent::notifier::MockIAvailabilitySubscriber;
+    use crate::agent::protocol_mapping::GroupEventDefinition;
+    use crate::agent::protocol_mapping::GroupEventMapping;
     use crate::agent::protocol_mapping::SdvServiceUnitId;
     use crate::agent::protocol_mapping::ServiceFqinInternal;
     use crate::agent::protocol_mapping::SomeIpEventMappingType;
@@ -1245,21 +1216,15 @@ mod tests {
             service_unit_id: create_test_sdv_service_unit_id(&unit_type, "unit"),
         };
         let someip_service = create_test_someip_service(1, 1, 1, 0);
-        let topic_mapping_info =
-            SdvTopicMappingInfo::SimpleMapping { someip_event_id: 10, someip_eventgroup_id: 20 };
+        let topic_mapping_info = SdvTopicMappingInfo::simple(someip_service, 10, 20);
 
         // WHEN
-        handler.add_topic_mapping(
-            sdv_identifier.clone(),
-            someip_service,
-            topic_mapping_info.clone(),
-        );
+        handler.add_topic_mapping(sdv_identifier.clone(), topic_mapping_info.clone());
 
         // THEN
         assert_eq!(handler.sdv_service_mappings.len(), 1);
         let stored_info = handler.sdv_service_mappings.get(&sdv_identifier).unwrap();
-        assert_eq!(stored_info.someip_service, someip_service);
-        assert_eq!(stored_info.sdv_topic_mapping_info, topic_mapping_info);
+        assert_eq!(*stored_info, topic_mapping_info);
     }
 
     #[test]
@@ -1288,12 +1253,11 @@ mod tests {
             event_id,
         );
 
-        // THEN
         assert_eq!(handler.sdv_multipub_mappings.len(), 1);
         let stored_info = handler.sdv_multipub_mappings.get(&unit_type).unwrap();
         assert_eq!(stored_info.someip_service, someip_service);
-        assert_eq!(stored_info.someip_eventgroup_id, eventgroup_id);
-        assert_eq!(stored_info.someip_event_id, event_id);
+        assert_eq!(stored_info.eventgroup_id, eventgroup_id);
+        assert_eq!(stored_info.event_id, event_id);
     }
 
     #[test]
@@ -1319,6 +1283,7 @@ mod tests {
             service_unit_name: "unit".to_string(),
             pub_metadata: None,
             unit_type: unit_type.clone(),
+            message_mapping: None,
         });
         let event_mapping_info = vec![SomeIpEventMappingInfo {
             event_id: 10,
@@ -1369,20 +1334,21 @@ mod tests {
                     service_unit_name,
                     pub_metadata: None,
                     unit_type: unit_type.clone(),
+                    message_mapping: None,
                 }
             })
             .collect();
         let event_mapping_info = vec![SomeIpEventMappingInfo {
             event_id: 10,
             eventgroup_id: 20,
-            event_mapping_type: SomeIpEventMappingType::GROUP(
-                None,
-                broker_service_units
+            event_mapping_type: SomeIpEventMappingType::GROUP(Box::new(GroupEventMapping {
+                group_event_definition: GroupEventDefinition::SomeIpTypeDefinition(None),
+                service_unit_infos: broker_service_units
                     .clone()
                     .into_iter()
                     .map(|unit| (unit, HashMap::new()))
                     .collect(),
-            ),
+            })),
         }];
 
         // WHEN
@@ -1412,21 +1378,15 @@ mod tests {
         );
         let sdv_identifier = SdvIdentifier::SoaInfo { soa_identifier: "test-topic".to_string() };
         let someip_service = create_test_someip_service(1, 1, 1, 0);
-        let topic_mapping_info =
-            SdvTopicMappingInfo::SimpleMapping { someip_event_id: 10, someip_eventgroup_id: 20 };
+        let topic_mapping_info = SdvTopicMappingInfo::simple(someip_service, 10, 20);
 
         // WHEN
-        handler.add_topic_mapping(
-            sdv_identifier.clone(),
-            someip_service,
-            topic_mapping_info.clone(),
-        );
+        handler.add_topic_mapping(sdv_identifier.clone(), topic_mapping_info.clone());
 
         // THEN
         assert_eq!(handler.sdv_service_mappings.len(), 1);
         let stored_info = handler.sdv_service_mappings.get(&sdv_identifier).unwrap();
-        assert_eq!(stored_info.someip_service, someip_service);
-        assert_eq!(stored_info.sdv_topic_mapping_info, topic_mapping_info);
+        assert_eq!(*stored_info, topic_mapping_info);
     }
 
     #[tokio::test]
@@ -1449,6 +1409,7 @@ mod tests {
             service_unit_name: service_unit_name.to_string(),
             pub_metadata: None,
             unit_type: unit_type.clone(),
+            message_mapping: None,
         };
         let event_mapping_info = vec![SomeIpEventMappingInfo {
             event_id: 10,
@@ -1551,6 +1512,7 @@ mod tests {
             service_unit_name: service_unit_name.to_string(),
             pub_metadata: None,
             unit_type: unit_type.clone(),
+            message_mapping: None,
         };
         let event_mapping_info = vec![SomeIpEventMappingInfo {
             event_id: 10,
@@ -1662,6 +1624,7 @@ mod tests {
             service_unit_name: "test-service-unit".to_string(),
             pub_metadata: None,
             unit_type: unit_type.clone(),
+            message_mapping: None,
         };
 
         sdv_comms
@@ -1712,6 +1675,7 @@ mod tests {
                 capacity: 10,
             }),
             unit_type: unit_type.clone(),
+            message_mapping: None,
         };
 
         sdv_comms
@@ -1763,6 +1727,7 @@ mod tests {
             service_unit_name: "test-service-unit".to_string(),
             pub_metadata: None,
             unit_type: unit_type.clone(),
+            message_mapping: None,
         };
 
         sdv_comms

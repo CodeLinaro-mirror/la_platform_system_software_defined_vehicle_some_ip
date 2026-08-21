@@ -39,6 +39,8 @@ use crate::mapping_parser::parser::create_someip_service;
 use crate::mapping_parser::type_parser::TypeParser;
 
 use crate::agent::protocol_mapping::BrokerServiceUnit;
+use crate::agent::protocol_mapping::GroupEventDefinition;
+use crate::agent::protocol_mapping::GroupEventMapping;
 use crate::agent::protocol_mapping::Metadata;
 use crate::agent::protocol_mapping::RpcMethodMappingInfo;
 use crate::agent::protocol_mapping::SomeIpEventMappingInfo;
@@ -220,6 +222,9 @@ impl SomeIpServiceMappingParser {
             rpc_method_infos.push(RpcMethodMappingInfo {
                 sdv_method_name: rpc_method.procedure.clone(),
                 someip_method_id: method_id,
+                service_arg_mapping: None,
+                service_return_mapping: None,
+                is_v2: false,
             });
         }
 
@@ -230,6 +235,7 @@ impl SomeIpServiceMappingParser {
                 service_unit_name: channel.to_string(),
                 pub_metadata: None,
                 unit_type: unit_type.clone(),
+                message_mapping: None,
             },
             rpc_method_infos,
         }
@@ -371,8 +377,12 @@ impl SomeIpServiceMappingParser {
             topic_name: parameter.topic.clone(),
             capacity: parameter.capacity,
         });
-        let broker_service_unit =
-            BrokerServiceUnit { service_unit_name, pub_metadata, unit_type: unit_type.clone() };
+        let broker_service_unit = BrokerServiceUnit {
+            service_unit_name,
+            pub_metadata,
+            unit_type: unit_type.clone(),
+            message_mapping: None,
+        };
 
         let message_translation_mode =
             Self::get_message_translation_mode(someip_simple_event.message_translation_mode);
@@ -438,8 +448,12 @@ impl SomeIpServiceMappingParser {
                 topic_name: parameter.topic.clone(),
                 capacity: parameter.capacity,
             });
-            let broker_service_unit =
-                BrokerServiceUnit { service_unit_name, pub_metadata, unit_type: unit_type.clone() };
+            let broker_service_unit = BrokerServiceUnit {
+                service_unit_name,
+                pub_metadata,
+                unit_type: unit_type.clone(),
+                message_mapping: None,
+            };
 
             group_event_infos.push((broker_service_unit, part.field_name_mapping.clone()));
         }
@@ -449,15 +463,22 @@ impl SomeIpServiceMappingParser {
                 &self.someip_config,
                 someip_group_event.type_definition.as_ref(),
             ) {
-                Ok(someip_type_definition) => SomeIpEventMappingInfo {
-                    event_id,
-                    eventgroup_id,
-                    event_mapping_type: SomeIpEventMappingType::GROUP(
-                        someip_type_definition,
-                        group_event_infos,
-                    ),
+                Ok(someip_type_definition) => {
+                    let group_event_mapping = GroupEventMapping {
+                        group_event_definition: GroupEventDefinition::SomeIpTypeDefinition(
+                            someip_type_definition,
+                        ),
+                        service_unit_infos: group_event_infos,
+                    };
+                    SomeIpEventMappingInfo {
+                        event_id,
+                        eventgroup_id,
+                        event_mapping_type: SomeIpEventMappingType::GROUP(Box::new(
+                            group_event_mapping,
+                        )),
+                    }
+                    .into()
                 }
-                .into(),
                 Err(_) => {
                     error!(
                         "Error processing a SOME/IP group event implementation, error processing type definition"
@@ -908,11 +929,12 @@ mod tests {
             expected_service
         );
         assert_eq!(someip_service_instance_mappings[0].event_infos.len(), 1);
-        let SomeIpEventMappingType::GROUP(_, group_event_infos) =
+        let SomeIpEventMappingType::GROUP(group_mapping) =
             &someip_service_instance_mappings[0].event_infos[0].event_mapping_type
         else {
             panic!("Expected Group event mapping type");
         };
+        let group_event_infos = &group_mapping.service_unit_infos;
         assert_eq!(2, group_event_infos.len());
 
         for (broker_service_unit, field_name_mapping) in group_event_infos {
@@ -1061,11 +1083,12 @@ mod tests {
             expected_service
         );
         assert_eq!(someip_service_instance_mappings[0].event_infos.len(), 1);
-        let SomeIpEventMappingType::GROUP(_, group_event_infos) =
+        let SomeIpEventMappingType::GROUP(group_mapping) =
             &someip_service_instance_mappings[0].event_infos[0].event_mapping_type
         else {
             panic!("Expected Group event mapping type");
         };
+        let group_event_infos = &group_mapping.service_unit_infos;
         assert_eq!(2, group_event_infos.len());
 
         let mut broker_topic_name = vec![];
@@ -1180,11 +1203,17 @@ mod tests {
             unordered_elements_are!(
                 eq(&RpcMethodMappingInfo {
                     sdv_method_name: method1_name.to_string(),
-                    someip_method_id: method1_id
+                    someip_method_id: method1_id,
+                    service_arg_mapping: None,
+                    service_return_mapping: None,
+                    is_v2: false,
                 }),
                 eq(&RpcMethodMappingInfo {
                     sdv_method_name: method2_name.to_string(),
-                    someip_method_id: method2_id
+                    someip_method_id: method2_id,
+                    service_arg_mapping: None,
+                    service_return_mapping: None,
+                    is_v2: false,
                 }),
             )
         );
@@ -1297,11 +1326,17 @@ mod tests {
             unordered_elements_are!(
                 eq(&RpcMethodMappingInfo {
                     sdv_method_name: method1_name.to_string(),
-                    someip_method_id: method1_id
+                    someip_method_id: method1_id,
+                    service_arg_mapping: None,
+                    service_return_mapping: None,
+                    is_v2: false,
                 }),
                 eq(&RpcMethodMappingInfo {
                     sdv_method_name: method2_name.to_string(),
-                    someip_method_id: method2_id
+                    someip_method_id: method2_id,
+                    service_arg_mapping: None,
+                    service_return_mapping: None,
+                    is_v2: false,
                 }),
             )
         );
