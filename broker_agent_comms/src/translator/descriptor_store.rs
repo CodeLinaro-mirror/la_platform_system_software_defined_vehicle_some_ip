@@ -22,6 +22,7 @@ use sdv_comms::id::ServiceFqin;
 use sdv_config_provider::vsidl_provider_api::{PublicationDescriptor, VsidlConfigProvider};
 
 use crate::TypeMapping;
+use crate::agent::protocol_mapping::GroupEventDefinition;
 use crate::agent::protocol_mapping::MessageTranslationMode;
 use crate::agent::protocol_mapping::ProtocolMapping;
 use crate::agent::protocol_mapping::SdvServiceUnitInterface;
@@ -89,6 +90,7 @@ impl SomeIpDescriptorStore {
     #[tracing::instrument(skip_all)]
     pub(crate) async fn create(
         protocol_mapping: &ProtocolMapping,
+        _v2_protocol_mapping: &ProtocolMapping,
         type_mapping: &TypeMapping,
         config_provider: &dyn VsidlConfigProvider,
         broker_fqin: &ServiceFqin,
@@ -127,8 +129,9 @@ impl SomeIpDescriptorStore {
         descriptor_store: &mut SomeIpDescriptorStore,
     ) {
         for service_unit in sdv_service_units.iter() {
-            if let SdvServiceUnitInterface::RPC(rpc_infos) = &service_unit.service_unit_interface {
-                for rpc_info in rpc_infos.iter() {
+            if let SdvServiceUnitInterface::RPC(rpc_mapping) = &service_unit.service_unit_interface
+            {
+                for rpc_info in rpc_mapping.rpc_method_infos.iter() {
                     let rpc_descriptor = match config_provider
                         .get_rpc_method_descriptor(
                             broker_fqin,
@@ -149,8 +152,8 @@ impl SomeIpDescriptorStore {
                     };
 
                     let id = SomeIpDescriptorId::new_method_id(
-                        service_unit.someip_service_instance_info.service_id,
-                        service_unit.someip_service_instance_info.version.major as u8,
+                        rpc_mapping.someip_service.service_id,
+                        rpc_mapping.someip_service.version.major as u8,
                         rpc_info.someip_method_id,
                         RpcMode::Request,
                     );
@@ -341,9 +344,15 @@ impl SomeIpDescriptorStore {
                     }
                 }
             }
-            SomeIpEventMappingType::GROUP(event_definition, service_unit_infos) => {
+            SomeIpEventMappingType::GROUP(group_mapping) => {
+                let event_definition = match &group_mapping.group_event_definition {
+                    GroupEventDefinition::SomeIpTypeDefinition(def) => def,
+                    GroupEventDefinition::EventMessage(_) => &None,
+                };
                 let mut group_part_publication_descriptors_with_arc = Vec::new();
-                for (broker_service_unit, field_name_mapping) in service_unit_infos.iter() {
+                for (broker_service_unit, field_name_mapping) in
+                    group_mapping.service_unit_infos.iter()
+                {
                     let Ok(publication_descriptor) = Self::fetch_descriptor(
                         publication_by_unit_type,
                         config_provider,
@@ -470,6 +479,7 @@ mod tests {
     use std::collections::HashMap;
 
     use crate::agent::protocol_mapping::BrokerServiceUnit;
+    use crate::agent::protocol_mapping::GroupEventMapping;
     use crate::agent::protocol_mapping::RpcMethodMappingInfo;
     use crate::agent::protocol_mapping::SomeIpEventMappingInfo;
     use crate::agent::protocol_mapping::SomeIpServiceInstanceInfo;
@@ -502,6 +512,7 @@ mod tests {
             service_unit_name: service_unit_name.to_string(),
             pub_metadata: None,
             unit_type,
+            message_mapping: None,
         }))
     }
 
@@ -513,12 +524,22 @@ mod tests {
             .into_iter()
             .map(|(name, unit_type, field_name_mapping)| {
                 (
-                    BrokerServiceUnit { service_unit_name: name, pub_metadata: None, unit_type },
+                    BrokerServiceUnit {
+                        service_unit_name: name,
+                        pub_metadata: None,
+                        unit_type,
+                        message_mapping: None,
+                    },
                     field_name_mapping,
                 )
             })
             .collect();
-        SomeIpEventMappingType::GROUP(group_event_definition, service_unit_infos)
+        SomeIpEventMappingType::GROUP(Box::new(GroupEventMapping {
+            group_event_definition: GroupEventDefinition::SomeIpTypeDefinition(
+                group_event_definition,
+            ),
+            service_unit_infos,
+        }))
     }
 
     fn create_test_service_instance(
@@ -615,6 +636,7 @@ mod tests {
         };
         let descriptor_store = SomeIpDescriptorStore::create(
             &protocol_mapping,
+            &ProtocolMapping::default(),
             &TypeMapping::default(),
             &vsidl_provider,
             &broker_fqin,
@@ -673,6 +695,7 @@ mod tests {
         };
         let descriptor_store = SomeIpDescriptorStore::create(
             &protocol_mapping,
+            &ProtocolMapping::default(),
             &type_mapping,
             &vsidl_provider,
             &broker_fqin,
@@ -739,6 +762,7 @@ mod tests {
         };
         let descriptor_store = SomeIpDescriptorStore::create(
             &protocol_mapping,
+            &ProtocolMapping::default(),
             &type_mapping,
             &vsidl_provider,
             &broker_fqin,
@@ -848,6 +872,7 @@ mod tests {
         };
         let descriptor_store = SomeIpDescriptorStore::create(
             &protocol_mapping,
+            &ProtocolMapping::default(),
             &TypeMapping::default(),
             &vsidl_provider,
             &broker_fqin,
@@ -907,6 +932,7 @@ mod tests {
         };
         let descriptor_store = SomeIpDescriptorStore::create(
             &protocol_mapping,
+            &ProtocolMapping::default(),
             &TypeMapping::default(),
             &vsidl_provider,
             &broker_fqin,
@@ -936,10 +962,14 @@ mod tests {
                 service_unit_name: "test_unit".to_string(),
                 pub_metadata: None,
                 unit_type: unit_type.clone(),
+                message_mapping: None,
             },
             rpc_method_infos: vec![RpcMethodMappingInfo {
                 sdv_method_name: method_name.clone(),
                 someip_method_id: method_id,
+                service_arg_mapping: None,
+                service_return_mapping: None,
+                is_v2: false,
             }],
         };
 
@@ -990,6 +1020,7 @@ mod tests {
         // ACT
         let descriptor_store = SomeIpDescriptorStore::create(
             &protocol_mapping,
+            &ProtocolMapping::default(),
             &type_mapping,
             &config_provider,
             &broker_fqin,
@@ -1037,15 +1068,22 @@ mod tests {
                 },
             },
             unit_type: unit_type.clone(),
-            someip_service_instance_info: SomeIpService {
-                service_id,
-                instance_id: 1,
-                version: SomeIpServiceVersion { major: major_version as i8, minor: 0 },
-            },
-            service_unit_interface: SdvServiceUnitInterface::RPC(vec![RpcMethodMappingInfo {
-                sdv_method_name: method_name.clone(),
-                someip_method_id: method_id,
-            }]),
+            service_unit_interface: SdvServiceUnitInterface::RPC(
+                crate::agent::protocol_mapping::SdvRpcMappingInfo::new(
+                    SomeIpService {
+                        service_id,
+                        instance_id: 1,
+                        version: SomeIpServiceVersion { major: major_version as i8, minor: 0 },
+                    },
+                    vec![RpcMethodMappingInfo {
+                        sdv_method_name: method_name.clone(),
+                        someip_method_id: method_id,
+                        service_arg_mapping: None,
+                        service_return_mapping: None,
+                        is_v2: false,
+                    }],
+                ),
+            ),
         };
 
         let protocol_mapping =
@@ -1080,6 +1118,7 @@ mod tests {
         // ACT
         let descriptor_store = SomeIpDescriptorStore::create(
             &protocol_mapping,
+            &ProtocolMapping::default(),
             &type_mapping,
             &config_provider,
             &broker_fqin,

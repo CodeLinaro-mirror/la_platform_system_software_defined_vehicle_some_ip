@@ -39,13 +39,14 @@ use crate::agent::IAvailabilitySubscriber;
 use crate::agent::ServiceType;
 use crate::agent::protocol_mapping::RpcMethodMappingInfo;
 use crate::agent::protocol_mapping::SdvIdentifier;
+use crate::agent::protocol_mapping::SdvRpcMappingInfo;
 use crate::agent::protocol_mapping::SomeIpRpcMappingInfo;
 use crate::agent::protocol_mapping::SomeIpServiceInstanceInfo;
 use crate::agent::service_matcher::SomeIpServiceMap;
 use crate::comms::ISdvCommsContext;
 use crate::comms::ISomeIpStackContext;
 use crate::rpc::RpcRequestCallback;
-use crate::rpc::config::{BrokerRpcClientInfo, BrokerSomeIpService, SdvRpcInterfaceInfo};
+use crate::rpc::config::{BrokerRpcClientInfo, BrokerSomeIpService};
 use crate::translator::IBrokerTranslator;
 use crate::translator::TranslationMode;
 use crate::translator::{RpcMode, SomeIpDescriptorId};
@@ -58,8 +59,7 @@ pub(crate) trait IRpcHandler: Send + Sync {
     fn add_sdv_rpc_mapping(
         &mut self,
         service_unit_info: SdvIdentifier,
-        someip_service_instance_info: SomeIpService,
-        rpc_mapping_info: Vec<RpcMethodMappingInfo>,
+        rpc_mapping_info: SdvRpcMappingInfo,
     );
     fn add_someip_rpc_mapping(
         &mut self,
@@ -78,7 +78,7 @@ pub(crate) struct RpcHandler {
     sdv_comms: Arc<dyn ISdvCommsContext>,
     translator: Arc<dyn IBrokerTranslator>,
     broker_rpc_client_map: Arc<DashMap<BrokerSomeIpService, Arc<BrokerRpcClientInfo>>>,
-    sdv_service_mappings: HashMap<SdvIdentifier, SdvRpcInterfaceInfo>,
+    sdv_service_mappings: HashMap<SdvIdentifier, SdvRpcMappingInfo>,
     someip_service_mappings: SomeIpServiceMap<Vec<SomeIpRpcMappingInfo>>,
     connection_tasks: ConnectionTaskMap,
 }
@@ -104,13 +104,9 @@ impl IRpcHandler for RpcHandler {
     fn add_sdv_rpc_mapping(
         &mut self,
         sdv_identifier: SdvIdentifier,
-        someip_service_instance_info: SomeIpService,
-        rpc_mapping_info: Vec<RpcMethodMappingInfo>,
+        rpc_mapping_info: SdvRpcMappingInfo,
     ) {
-        self.sdv_service_mappings.insert(
-            sdv_identifier,
-            SdvRpcInterfaceInfo::new(someip_service_instance_info, rpc_mapping_info),
-        );
+        self.sdv_service_mappings.insert(sdv_identifier, rpc_mapping_info);
     }
 
     fn add_someip_rpc_mapping(
@@ -196,7 +192,7 @@ impl RpcHandler {
     fn find_matching_info(
         &self,
         service_unit_definition: &ServiceUnitDefinition,
-    ) -> Option<&SdvRpcInterfaceInfo> {
+    ) -> Option<&SdvRpcMappingInfo> {
         for (sdv_identifier, sdv_rpc_interface_info) in &self.sdv_service_mappings {
             match sdv_identifier {
                 SdvIdentifier::ServiceUnitInfo { service_unit_id } => {
@@ -236,9 +232,8 @@ impl RpcHandler {
             // service has no RPC interface to handle
             return;
         };
-        let someip_service = BrokerSomeIpService::from_someip_service(
-            sdv_rpc_interface_info.someip_service_instance_info,
-        );
+        let someip_service =
+            BrokerSomeIpService::from_someip_service(sdv_rpc_interface_info.someip_service);
         if available {
             self.spawn_connection_task(
                 someip_comms.clone(),
@@ -251,9 +246,8 @@ impl RpcHandler {
                 // Errors are ignored as we can't do much if task is already finished
                 let _ = handle.await;
             }
-            if let Err(e) = someip_comms
-                .stop_offer_service(&sdv_rpc_interface_info.someip_service_instance_info)
-                .await
+            if let Err(e) =
+                someip_comms.stop_offer_service(&sdv_rpc_interface_info.someip_service).await
             {
                 log::error!("{e:?}");
             }
@@ -265,7 +259,7 @@ impl RpcHandler {
         &self,
         someip_comms: Arc<dyn ISomeIpStackContext>,
         service_unit_definition: Box<ServiceUnitDefinition>,
-        sdv_rpc_interface_info: SdvRpcInterfaceInfo,
+        sdv_rpc_interface_info: SdvRpcMappingInfo,
     ) {
         let token = CancellationToken::new();
         let token_clone = token.clone();
@@ -298,7 +292,7 @@ impl RpcHandler {
                         };
 
                         let interface_methods: HashMap<_, _> = sdv_rpc_interface_info
-                            .rpc_mapping_info
+                            .rpc_method_infos
                             .iter()
                             .map(|info| (info.someip_method_id, info.sdv_method_name.clone()))
                             .collect();
@@ -306,7 +300,7 @@ impl RpcHandler {
                         // In rare cases we might have old value from the previous attempt. Override it with new value.
                         let _ignore_old_value = broker_rpc_client_map.insert(
                             BrokerSomeIpService::from_someip_service(
-                                sdv_rpc_interface_info.someip_service_instance_info,
+                                sdv_rpc_interface_info.someip_service,
                             ),
                             Arc::new(BrokerRpcClientInfo::new(
                                 rpc_client,
@@ -316,7 +310,7 @@ impl RpcHandler {
                         );
 
                         if let Err(e) = someip_comms
-                            .offer_service(&sdv_rpc_interface_info.someip_service_instance_info)
+                            .offer_service(&sdv_rpc_interface_info.someip_service)
                             .await
                         {
                             // We don't expect this to happen often on properly configured system. We are not aware of practical
@@ -340,9 +334,7 @@ impl RpcHandler {
             }
         });
         self.connection_tasks.insert(
-            BrokerSomeIpService::from_someip_service(
-                sdv_rpc_interface_info.someip_service_instance_info,
-            ),
+            BrokerSomeIpService::from_someip_service(sdv_rpc_interface_info.someip_service),
             (token, task),
         );
     }
@@ -528,12 +520,16 @@ mod tests {
             service_unit_name: service_unit_name.to_string(),
             pub_metadata: None,
             unit_type,
+            message_mapping: None,
         };
         let rpc_mapping_info = vec![SomeIpRpcMappingInfo {
             broker_service_unit: broker_service_unit.clone(),
             rpc_method_infos: vec![RpcMethodMappingInfo {
                 sdv_method_name: "test_method".to_string(),
                 someip_method_id: 100,
+                service_arg_mapping: None,
+                service_return_mapping: None,
+                is_v2: false,
             }],
         }];
 
@@ -608,10 +604,14 @@ mod tests {
                     .set_unit_type_name("TestType")
                     .build()
                     .expect("Unit type must be valid"),
+                message_mapping: None,
             },
             rpc_method_infos: vec![RpcMethodMappingInfo {
                 sdv_method_name: "test_method".to_string(),
                 someip_method_id: 100,
+                service_arg_mapping: None,
+                service_return_mapping: None,
+                is_v2: false,
             }],
         }];
 

@@ -41,6 +41,7 @@ use tokio::runtime::Builder;
 use tokio::runtime::Runtime;
 
 use crate::agent::SomeIpBroker;
+use crate::agent::protocol_mapping::ProtocolMapping;
 use crate::agent::protocol_mapping::TypeMapping;
 use crate::benchmark::benchmark_api::IBenchmark;
 use crate::benchmark::benchmark_dumpsys::BenchmarkDumpsys;
@@ -98,10 +99,19 @@ async fn run_broker_agent() -> anyhow::Result<()> {
 
     let vsidl_provider = vsidl_provider::new_for_someip_broker_agent();
 
+    // Fetch legacy SOME/IP mappings
     let mappings = vsidl_provider.get_someip_mappings(&broker_fqin).await.map_err(|e| {
         anyhow::anyhow!("Error getting vsidl provider mappings for {broker_fqin:?}: {e}")
     })?;
-    let broker_mapping = mapping_parser.parse_mappings(mappings);
+    let mut broker_mapping = mapping_parser.parse_mappings(mappings);
+    let mut v2_protocol_mapping = ProtocolMapping::default();
+    // Fetch new SOME/IP mappings
+    if let Ok(someip_to_sdv) = vsidl_provider.get_someip_to_sdv_mappings(&broker_fqin).await {
+        mapping_parser.parse_someip_to_sdv_mappings(&someip_to_sdv, &mut v2_protocol_mapping);
+    }
+    if let Ok(sdv_to_someip) = vsidl_provider.get_sdv_to_someip_mappings(&broker_fqin).await {
+        mapping_parser.parse_sdv_to_someip_mappings(&sdv_to_someip, &mut v2_protocol_mapping);
+    }
 
     let dm = DebugBinderConnection::initialize(DUMP_REPORT_TITLE, BINDER_TAG);
     dm.set_self_fqin(broker_fqin.to_string());
@@ -111,11 +121,14 @@ async fn run_broker_agent() -> anyhow::Result<()> {
 
     let descriptor_store = SomeIpDescriptorStore::create(
         &broker_mapping.protocol_mapping,
+        &v2_protocol_mapping,
         &broker_mapping.type_mapping,
         &vsidl_provider,
         &broker_fqin,
     )
     .await;
+
+    broker_mapping.protocol_mapping.merge(v2_protocol_mapping);
 
     let translator = create_translator(
         Box::new(vsidl_provider),

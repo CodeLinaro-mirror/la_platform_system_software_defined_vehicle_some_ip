@@ -438,8 +438,9 @@ pub mod tests {
     use crate::agent::protocol_mapping::SomeIpRpcMappingInfo;
     use crate::agent::protocol_mapping::TypeMapping;
     use crate::agent::protocol_mapping::{
-        BrokerServiceUnit, MessageTranslationMode, SomeIpEventMappingInfo, SomeIpEventMappingType,
-        SomeIpServiceInstanceInfo, SomeIpServiceInstanceMapping, SomeIpTypeMapping,
+        BrokerServiceUnit, GroupEventDefinition, GroupEventMapping, MessageTranslationMode,
+        SomeIpEventMappingInfo, SomeIpEventMappingType, SomeIpServiceInstanceInfo,
+        SomeIpServiceInstanceMapping, SomeIpTypeMapping,
     };
     use crate::translator::RpcMode;
     use crate::translator::SomeIpDescriptorId;
@@ -561,6 +562,7 @@ pub mod tests {
                             service_unit_name: "sample".to_string(),
                             pub_metadata: None,
                             unit_type: unit_type.clone(),
+                            message_mapping: None,
                         },
                     )),
                 }],
@@ -571,6 +573,7 @@ pub mod tests {
 
         let descriptor_store = SomeIpDescriptorStore::create(
             &protocol_mapping,
+            &ProtocolMapping::default(),
             &type_mapping,
             &config_provider,
             &service_fqin,
@@ -658,6 +661,7 @@ pub mod tests {
                             service_unit_name: "sample".to_string(),
                             pub_metadata: None,
                             unit_type: unit_type.clone(),
+                            message_mapping: None,
                         },
                     )),
                 }],
@@ -668,6 +672,7 @@ pub mod tests {
 
         let descriptor_store = SomeIpDescriptorStore::create(
             &protocol_mapping,
+            &ProtocolMapping::default(),
             &type_mapping,
             &config_provider,
             &service_fqin,
@@ -792,6 +797,7 @@ pub mod tests {
 
         let descriptor_store = SomeIpDescriptorStore::create(
             &ProtocolMapping::default(),
+            &ProtocolMapping::default(),
             &type_mapping,
             &config_provider,
             &broker_fqin,
@@ -875,6 +881,7 @@ pub mod tests {
 
         let descriptor_store = SomeIpDescriptorStore::create(
             &ProtocolMapping::default(),
+            &ProtocolMapping::default(),
             &type_mapping,
             &config_provider,
             &broker_fqin,
@@ -957,6 +964,7 @@ pub mod tests {
 
         let descriptor_store = SomeIpDescriptorStore::create(
             &ProtocolMapping::default(),
+            &ProtocolMapping::default(),
             &type_mapping,
             &config_provider,
             &broker_fqin,
@@ -997,6 +1005,7 @@ pub mod tests {
             service_unit_name: service_unit_name.to_string(),
             pub_metadata: None,
             unit_type,
+            message_mapping: None,
         }))
     }
 
@@ -1011,10 +1020,16 @@ pub mod tests {
                 service_unit_name: format!("service-unit-{i}"),
                 pub_metadata: None,
                 unit_type: unit_type.clone(),
+                message_mapping: None,
             };
             group_mappings.push((broker_service_unit, field_name_mapping.clone()));
         }
-        SomeIpEventMappingType::GROUP(Some(group_event_definition), group_mappings)
+        SomeIpEventMappingType::GROUP(Box::new(GroupEventMapping {
+            group_event_definition: GroupEventDefinition::SomeIpTypeDefinition(Some(
+                group_event_definition,
+            )),
+            service_unit_infos: group_mappings,
+        }))
     }
 
     fn create_someip_service_instance(
@@ -1115,6 +1130,7 @@ pub mod tests {
 
         let descriptor_store = SomeIpDescriptorStore::create(
             &protocol_mapping,
+            &ProtocolMapping::default(),
             &TypeMapping::default(),
             &config_provider,
             &broker_fqin,
@@ -1230,6 +1246,7 @@ pub mod tests {
 
         let descriptor_store = SomeIpDescriptorStore::create(
             &protocol_mapping,
+            &ProtocolMapping::default(),
             &type_mapping,
             &config_provider,
             &broker_fqin,
@@ -1309,17 +1326,18 @@ pub mod tests {
         });
 
         // --- Create mapping for the group event ---
-        let group_event_mapping = SomeIpEventMappingType::GROUP(
-            group_event_def,
-            vec![(
+        let group_event_mapping = SomeIpEventMappingType::GROUP(Box::new(GroupEventMapping {
+            group_event_definition: GroupEventDefinition::SomeIpTypeDefinition(group_event_def),
+            service_unit_infos: vec![(
                 BrokerServiceUnit {
                     service_unit_name: "part1".to_string(),
                     pub_metadata: None,
                     unit_type: unit_type.clone(),
+                    message_mapping: None,
                 },
                 HashMap::from([("field_a".to_string(), "c".to_string())]),
             )],
-        );
+        }));
         let service_instance = create_someip_service_instance(
             service_id,
             major_version,
@@ -1354,6 +1372,7 @@ pub mod tests {
         // --- Create the descriptor store which builds the metadata ---
         let descriptor_store = SomeIpDescriptorStore::create(
             &protocol_mapping,
+            &ProtocolMapping::default(),
             &TypeMapping::default(),
             &config_provider,
             &service_fqin,
@@ -1467,10 +1486,14 @@ pub mod tests {
                         service_unit_name: String::from("su_name"),
                         pub_metadata: None,
                         unit_type: unit_type.clone(),
+                        message_mapping: None,
                     },
                     rpc_method_infos: vec![RpcMethodMappingInfo {
                         sdv_method_name: method_name.clone(),
                         someip_method_id: 4,
+                        service_arg_mapping: None,
+                        service_return_mapping: None,
+                        is_v2: false,
                     }],
                 }],
             }],
@@ -1479,6 +1502,7 @@ pub mod tests {
 
         let descriptor_store = SomeIpDescriptorStore::create(
             &protocol_mapping,
+            &ProtocolMapping::default(),
             &type_mapping,
             &config_provider,
             &service_fqin,
@@ -1582,6 +1606,7 @@ pub mod tests {
                             service_unit_name: String::from("sample"),
                             pub_metadata: None,
                             unit_type: unit_type.clone(),
+                            message_mapping: None,
                         },
                     )),
                 }],
@@ -1592,6 +1617,7 @@ pub mod tests {
 
         let descriptor_store = SomeIpDescriptorStore::create(
             &protocol_mapping,
+            &ProtocolMapping::default(),
             &type_mapping,
             &config_provider,
             &service_fqin,

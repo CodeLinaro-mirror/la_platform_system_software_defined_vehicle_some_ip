@@ -138,14 +138,12 @@ impl SomeIpBroker {
                 SdvServiceUnitInterface::TOPIC(topic_mapping_info) => {
                     pubsub_handler.add_topic_mapping(
                         sdv_service_unit.sdv_identifier.clone(),
-                        sdv_service_unit.someip_service_instance_info,
                         topic_mapping_info.clone(),
                     );
                 }
                 SdvServiceUnitInterface::RPC(rpc_mapping_info) => {
                     rpc_handler.add_sdv_rpc_mapping(
                         sdv_service_unit.sdv_identifier.clone(),
-                        sdv_service_unit.someip_service_instance_info,
                         rpc_mapping_info.clone(),
                     );
                 }
@@ -210,6 +208,14 @@ mod tests {
     use crate::service_discovery::MockIServiceDiscoveryHandler;
     use crate::translator::MockIBrokerTranslator;
 
+    fn create_default_someip_service() -> SomeIpService {
+        SomeIpService {
+            service_id: 2,
+            instance_id: 4,
+            version: SomeIpServiceVersion { major: 2, minor: 1 },
+        }
+    }
+
     fn create_default_sdv_service_mapping(
         service_unit_interface: SdvServiceUnitInterface,
     ) -> SdvServiceUnitMapping {
@@ -231,11 +237,6 @@ mod tests {
                 .set_unit_type_name("TestUnitType")
                 .build()
                 .unwrap(),
-            someip_service_instance_info: SomeIpService {
-                service_id: 2,
-                instance_id: 4,
-                version: SomeIpServiceVersion { major: 2, minor: 1 },
-            },
             service_unit_interface,
         }
     }
@@ -327,7 +328,7 @@ mod tests {
 
         let mut protocol_mapping = ProtocolMapping::default();
         let simple_topic_mapping =
-            SdvTopicMappingInfo::SimpleMapping { someip_event_id: 3, someip_eventgroup_id: 15 };
+            SdvTopicMappingInfo::simple(create_default_someip_service(), 3, 15);
         let service_unit_interface = SdvServiceUnitInterface::TOPIC(simple_topic_mapping.clone());
 
         let sdv_service_unit_mapping =
@@ -352,6 +353,7 @@ mod tests {
                     .set_unit_type_name("TestUnitType")
                     .build()
                     .expect("Unable to build unit type"),
+                message_mapping: None,
             })),
         );
         let someip_service_mapping =
@@ -360,11 +362,7 @@ mod tests {
 
         pubsub_handler
             .expect_add_topic_mapping()
-            .with(
-                eq(SdvIdentifier::ServiceUnitInfo { service_unit_id }),
-                eq(sdv_service_unit_mapping.someip_service_instance_info),
-                eq(simple_topic_mapping),
-            )
+            .with(eq(SdvIdentifier::ServiceUnitInfo { service_unit_id }), eq(simple_topic_mapping))
             .times(1)
             .return_const(());
 
@@ -411,14 +409,22 @@ mod tests {
         let sdv_rpc_method1 = RpcMethodMappingInfo {
             sdv_method_name: "sdv_rpc_method1".to_string(),
             someip_method_id: 1,
+            service_arg_mapping: None,
+            service_return_mapping: None,
+            is_v2: false,
         };
         let sdv_rpc_method2 = RpcMethodMappingInfo {
             sdv_method_name: "sdv_rpc_method2".to_string(),
             someip_method_id: 2,
+            service_arg_mapping: None,
+            service_return_mapping: None,
+            is_v2: false,
         };
         let sdv_rpc_method_infos = vec![sdv_rpc_method1, sdv_rpc_method2];
+        let sdv_rpc_mapping =
+            SdvRpcMappingInfo::new(create_default_someip_service(), sdv_rpc_method_infos.clone());
 
-        let service_unit_interface = SdvServiceUnitInterface::RPC(sdv_rpc_method_infos.clone());
+        let service_unit_interface = SdvServiceUnitInterface::RPC(sdv_rpc_mapping.clone());
 
         let sdv_service_unit_mapping =
             create_default_sdv_service_mapping(service_unit_interface.clone());
@@ -427,15 +433,22 @@ mod tests {
         let someip_rpc_method1 = RpcMethodMappingInfo {
             sdv_method_name: "someip_rpc_method1".to_string(),
             someip_method_id: 10,
+            service_arg_mapping: None,
+            service_return_mapping: None,
+            is_v2: false,
         };
         let someip_rpc_method2 = RpcMethodMappingInfo {
             sdv_method_name: "someip_rpc_method2".to_string(),
             someip_method_id: 20,
+            service_arg_mapping: None,
+            service_return_mapping: None,
+            is_v2: false,
         };
         let broker_service_unit = BrokerServiceUnit {
             service_unit_name: "service_unit_name".to_string(),
             pub_metadata: None,
             unit_type: sdv_service_unit_mapping.unit_type.clone(),
+            message_mapping: None,
         };
 
         let someip_rpc_mapping_info = SomeIpRpcMappingInfo {
@@ -458,8 +471,7 @@ mod tests {
             .expect_add_sdv_rpc_mapping()
             .with(
                 eq(SdvIdentifier::ServiceUnitInfo { service_unit_id: service_unit_id.clone() }),
-                eq(sdv_service_unit_mapping.someip_service_instance_info),
-                eq(sdv_rpc_method_infos),
+                eq(sdv_rpc_mapping),
             )
             .times(1)
             .return_const(());
@@ -505,7 +517,10 @@ mod tests {
 
         let mut protocol_mapping = ProtocolMapping::default();
 
-        let service_unit_interface = SdvServiceUnitInterface::RPC(vec![]);
+        let service_unit_interface = SdvServiceUnitInterface::RPC(SdvRpcMappingInfo::new(
+            create_default_someip_service(),
+            vec![],
+        ));
 
         let sdv_service_unit_mapping =
             create_default_sdv_service_mapping(service_unit_interface.clone());
@@ -515,6 +530,7 @@ mod tests {
             service_unit_name: "service_unit_name".to_string(),
             pub_metadata: None,
             unit_type: sdv_service_unit_mapping.unit_type.clone(),
+            message_mapping: None,
         };
 
         let someip_rpc_mapping_info =
@@ -572,11 +588,6 @@ mod tests {
                 .set_unit_type_name("TestUnitType")
                 .build()
                 .unwrap(),
-            someip_service_instance_info: SomeIpService {
-                service_id: 2,
-                instance_id: 4,
-                version: SomeIpServiceVersion { major: 2, minor: 1 },
-            },
             service_unit_interface,
         }
     }
@@ -599,7 +610,7 @@ mod tests {
 
         let mut protocol_mapping = ProtocolMapping::default();
         let simple_topic_mapping =
-            SdvTopicMappingInfo::SimpleMapping { someip_event_id: 3, someip_eventgroup_id: 15 };
+            SdvTopicMappingInfo::simple(create_default_someip_service(), 3, 15);
         let service_unit_interface = SdvServiceUnitInterface::TOPIC(simple_topic_mapping.clone());
 
         let sdv_service_unit_mapping =
@@ -624,6 +635,7 @@ mod tests {
                     .set_unit_type_name("TestUnitType")
                     .build()
                     .expect("Unable to build unit type"),
+                message_mapping: None,
             })),
         );
         let someip_service_mapping =
@@ -632,11 +644,7 @@ mod tests {
 
         pubsub_handler
             .expect_add_topic_mapping()
-            .with(
-                eq(SdvIdentifier::SoaInfo { soa_identifier }),
-                eq(sdv_service_unit_mapping.someip_service_instance_info),
-                eq(simple_topic_mapping),
-            )
+            .with(eq(SdvIdentifier::SoaInfo { soa_identifier }), eq(simple_topic_mapping))
             .times(1)
             .return_const(());
 
@@ -683,14 +691,22 @@ mod tests {
         let sdv_rpc_method1 = RpcMethodMappingInfo {
             sdv_method_name: "sdv_rpc_method1".to_string(),
             someip_method_id: 1,
+            service_arg_mapping: None,
+            service_return_mapping: None,
+            is_v2: false,
         };
         let sdv_rpc_method2 = RpcMethodMappingInfo {
             sdv_method_name: "sdv_rpc_method2".to_string(),
             someip_method_id: 2,
+            service_arg_mapping: None,
+            service_return_mapping: None,
+            is_v2: false,
         };
         let sdv_rpc_method_infos = vec![sdv_rpc_method1, sdv_rpc_method2];
+        let sdv_rpc_mapping =
+            SdvRpcMappingInfo::new(create_default_someip_service(), sdv_rpc_method_infos.clone());
 
-        let service_unit_interface = SdvServiceUnitInterface::RPC(sdv_rpc_method_infos.clone());
+        let service_unit_interface = SdvServiceUnitInterface::RPC(sdv_rpc_mapping.clone());
 
         let sdv_service_unit_mapping =
             create_default_sdv_soa_service_mapping(service_unit_interface.clone());
@@ -705,15 +721,22 @@ mod tests {
         let someip_rpc_method1 = RpcMethodMappingInfo {
             sdv_method_name: "someip_rpc_method1".to_string(),
             someip_method_id: 10,
+            service_arg_mapping: None,
+            service_return_mapping: None,
+            is_v2: false,
         };
         let someip_rpc_method2 = RpcMethodMappingInfo {
             sdv_method_name: "someip_rpc_method2".to_string(),
             someip_method_id: 20,
+            service_arg_mapping: None,
+            service_return_mapping: None,
+            is_v2: false,
         };
         let broker_service_unit = BrokerServiceUnit {
             service_unit_name: soa_identifier.clone(),
             pub_metadata: None,
             unit_type: sdv_service_unit_mapping.unit_type.clone(),
+            message_mapping: None,
         };
 
         let someip_rpc_mapping_info = SomeIpRpcMappingInfo {
@@ -728,11 +751,7 @@ mod tests {
 
         rpc_handler
             .expect_add_sdv_rpc_mapping()
-            .with(
-                eq(SdvIdentifier::SoaInfo { soa_identifier }),
-                eq(sdv_service_unit_mapping.someip_service_instance_info),
-                eq(sdv_rpc_method_infos),
-            )
+            .with(eq(SdvIdentifier::SoaInfo { soa_identifier }), eq(sdv_rpc_mapping))
             .times(1)
             .return_const(());
 
@@ -777,7 +796,10 @@ mod tests {
 
         let mut protocol_mapping = ProtocolMapping::default();
 
-        let service_unit_interface = SdvServiceUnitInterface::RPC(vec![]);
+        let service_unit_interface = SdvServiceUnitInterface::RPC(SdvRpcMappingInfo::new(
+            create_default_someip_service(),
+            vec![],
+        ));
 
         let sdv_service_unit_mapping =
             create_default_sdv_soa_service_mapping(service_unit_interface.clone());
@@ -793,6 +815,7 @@ mod tests {
             service_unit_name: soa_identifier.clone(),
             pub_metadata: None,
             unit_type: sdv_service_unit_mapping.unit_type.clone(),
+            message_mapping: None,
         };
 
         let someip_rpc_mapping_info =

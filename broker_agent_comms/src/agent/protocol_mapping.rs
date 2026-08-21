@@ -71,32 +71,45 @@ pub(crate) struct TypeMapping {
         HashMap<UnitType, HashMap<String, (SomeIpTypeMapping, SomeIpTypeMapping)>>,
 }
 
-#[derive(Default)]
+#[derive(Default, PartialEq, Clone, Debug)]
 pub(crate) struct ProtocolMapping {
     pub sdv_service_units: Vec<SdvServiceUnitMapping>,
     pub sdv_multipub_topics: Vec<SdvMultipubMapping>,
     pub someip_service_instances: Vec<SomeIpServiceInstanceMapping>,
 }
 
+impl ProtocolMapping {
+    pub(crate) fn merge(&mut self, mut other: ProtocolMapping) {
+        self.sdv_service_units.append(&mut other.sdv_service_units);
+        self.sdv_multipub_topics.append(&mut other.sdv_multipub_topics);
+        self.someip_service_instances.append(&mut other.someip_service_instances);
+    }
+}
+
 #[derive(PartialEq, Clone, Debug)]
 pub(crate) struct SdvMultipubMapping {
+    /// The unit type being mapped
     pub unit_type: UnitType,
+    /// The SOME/IP service this type maps to
     pub someip_service_instance_info: SomeIpService,
+    /// The SOME/IP event this type maps to
     pub someip_event_id: u16,
+    /// The SOME/IP eventgroup this type maps to
     pub someip_eventgroup_id: u16,
+    /// The unit type to be used for translating the message. If not set, the unit_type itself
+    /// is used
+    pub message_mapping: Option<UnitType>,
 }
 
 /// Identifies a mapping between an internal SDV service and external SOME/IP service
 ///
 /// - SdvIdentifier points to SDV service (specific or Topic/Channel in SOA)
 /// - unit_type points to the proto messaged provided by the sdv_identifier
-/// - someip_service_instance_info
-/// - service_unit_interface
-#[derive(PartialEq, Clone)]
+/// - service_unit_interface describes the service being translated
+#[derive(PartialEq, Clone, Debug)]
 pub(crate) struct SdvServiceUnitMapping {
     pub sdv_identifier: SdvIdentifier,
     pub unit_type: UnitType,
-    pub someip_service_instance_info: SomeIpService,
     pub service_unit_interface: SdvServiceUnitInterface,
 }
 
@@ -132,7 +145,7 @@ impl SomeIpServiceInstanceInfo {
     }
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq, Debug)]
 pub(crate) struct SomeIpServiceInstanceMapping {
     pub someip_service_instance_info: SomeIpServiceInstanceInfo,
     pub event_infos: Vec<SomeIpEventMappingInfo>,
@@ -215,10 +228,11 @@ pub(crate) struct BrokerServiceUnit {
     pub service_unit_name: String,
     pub pub_metadata: Option<Metadata>,
     pub unit_type: UnitType,
+    pub message_mapping: Option<UnitType>,
 }
 
 /// Represents a unique SOME/IP method
-#[derive(Clone, PartialEq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Hash)]
 pub(crate) struct SomeIpMethod {
     /// Service/Instance information about the server of the method
     pub someip_service: SomeIpService,
@@ -247,10 +261,30 @@ impl SomeIpEvent {
     }
 }
 
-#[derive(Clone, PartialEq, Debug)]
-pub(crate) enum SdvTopicMappingInfo {
-    SimpleMapping { someip_event_id: u16, someip_eventgroup_id: u16 },
-    FireAndForgetMapping { ff_mapping: Vec<SomeIpMethod> },
+/// Represents a mapping for a SDV topic to SOME/IP
+/// A topic may be mapped to a `someip_event`. It may also trigger a set of `ff_methods`.
+#[derive(Clone, PartialEq, Debug, Default, Eq)]
+pub(crate) struct SdvTopicMappingInfo {
+    pub someip_event: Option<SomeIpEvent>,
+    pub ff_methods: Vec<SomeIpMethod>,
+    pub message_mapping: Option<UnitType>,
+    #[allow(dead_code)]
+    pub is_v2: bool,
+}
+
+impl SdvTopicMappingInfo {
+    pub(crate) fn simple(someip_service: SomeIpService, event_id: u16, eventgroup_id: u16) -> Self {
+        Self {
+            someip_event: Some(SomeIpEvent::new(someip_service, event_id, eventgroup_id)),
+            ff_methods: Vec::new(),
+            message_mapping: None,
+            is_v2: false,
+        }
+    }
+
+    pub(crate) fn ff(ff_methods: Vec<SomeIpMethod>) -> Self {
+        Self { someip_event: None, ff_methods, message_mapping: None, is_v2: false }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -259,16 +293,39 @@ pub(crate) struct SomeIpRpcMappingInfo {
     pub rpc_method_infos: Vec<RpcMethodMappingInfo>,
 }
 
-#[derive(Clone, PartialEq, Debug)]
+#[derive(Clone, PartialEq, Debug, Eq)]
 pub(crate) struct RpcMethodMappingInfo {
+    /// SDV method name
     pub sdv_method_name: String,
+    /// SOME/IP method ID
     pub someip_method_id: u16,
+    /// Unit type to be used for translating the method's argument. If not set, the message
+    /// corresponding to the proto RPC service's method argument is used
+    pub service_arg_mapping: Option<UnitType>,
+    /// Unit type to be used for translating the method's return. If not set, the message
+    /// corresponding to the proto RPC service's method return is used
+    pub service_return_mapping: Option<UnitType>,
+    #[allow(dead_code)]
+    pub is_v2: bool,
+}
+
+#[allow(clippy::large_enum_variant)]
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) enum GroupEventDefinition {
+    SomeIpTypeDefinition(Option<SomeIpStructTypeDefinition>),
+    EventMessage(UnitType),
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) struct GroupEventMapping {
+    pub group_event_definition: GroupEventDefinition,
+    pub service_unit_infos: Vec<(BrokerServiceUnit, HashMap<String, String>)>,
 }
 
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) enum SomeIpEventMappingType {
     SIMPLE(Box<BrokerServiceUnit>),
-    GROUP(Option<SomeIpStructTypeDefinition>, Vec<(BrokerServiceUnit, HashMap<String, String>)>),
+    GROUP(Box<GroupEventMapping>),
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -278,10 +335,27 @@ pub(crate) struct SomeIpEventMappingInfo {
     pub event_mapping_type: SomeIpEventMappingType,
 }
 
+#[derive(Clone, PartialEq, Debug, Default, Eq)]
+pub(crate) struct SdvRpcMappingInfo {
+    pub someip_service: SomeIpService,
+    pub rpc_method_infos: Vec<RpcMethodMappingInfo>,
+}
+
+impl SdvRpcMappingInfo {
+    #[allow(dead_code)]
+    pub(crate) fn new(
+        someip_service: SomeIpService,
+        rpc_method_infos: Vec<RpcMethodMappingInfo>,
+    ) -> Self {
+        Self { someip_service, rpc_method_infos }
+    }
+}
+
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) enum SdvServiceUnitInterface {
     TOPIC(SdvTopicMappingInfo),
-    RPC(Vec<RpcMethodMappingInfo>),
+    RPC(SdvRpcMappingInfo),
 }
 
 #[cfg(test)]
