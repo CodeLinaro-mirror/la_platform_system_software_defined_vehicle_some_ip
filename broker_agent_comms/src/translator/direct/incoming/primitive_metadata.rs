@@ -13,12 +13,16 @@
 // limitations under the License.
 use crate::translator::direct::{
     incoming::reader::ISomeIpReader,
-    valid_mappings::{TRANSLATION_OPERATION_INDICES, VALID_PRIMITIVE_TYPE_MAPPINGS},
+    valid_mappings::{
+        TRANSLATION_OPERATION_INDICES, VALID_PRIMITIVE_TYPE_MAPPINGS, get_someip_primitive_type,
+    },
 };
 use anyhow::bail;
 use protobuf::descriptor::field_descriptor_proto::Type;
 use sdv_wire_format::reflection::codec::api::protobuf::IProtobufWriter;
 use someip_serde_reflect::SomeIpPrimitiveTypeDefinition;
+
+use crate::translator::direct::SomeIpPrimitiveSize;
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct PrimitiveTypeMetadata {
@@ -33,6 +37,17 @@ impl PrimitiveTypeMetadata {
         let translate_operation_index =
             Self::get_translate_operation_index(someip_primitive_type, protobuf_field_type)?;
         Ok(Self { translate_operation_index })
+    }
+
+    pub(crate) fn skip_data<'input_lt, R: ISomeIpReader<'input_lt>>(
+        &self,
+        someip_reader: &mut R,
+    ) -> anyhow::Result<()> {
+        let someip_primitive_type = get_someip_primitive_type(self.translate_operation_index);
+        let size = someip_primitive_type.get_size();
+        someip_reader.available_for_unchecked_reads(size)?;
+        someip_reader.advance_by(size);
+        Ok(())
     }
 
     pub(crate) fn translate_data<

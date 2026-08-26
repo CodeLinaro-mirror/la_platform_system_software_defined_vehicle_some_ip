@@ -158,3 +158,34 @@ lazy_static! {
         map
     };
 }
+
+// Helper function that retrieves the SOME/IP primitive type that corresponds to the given translation
+// operation index.
+pub(crate) fn get_someip_primitive_type(index: u8) -> SomeIpPrimitiveTypeDefinition {
+    match index {
+        0 => SomeIpPrimitiveTypeDefinition::BOOLEAN,
+        1..=5 => SomeIpPrimitiveTypeDefinition::U8,
+        6..=10 => SomeIpPrimitiveTypeDefinition::U16,
+        11..=14 => SomeIpPrimitiveTypeDefinition::U32,
+        15..=16 => SomeIpPrimitiveTypeDefinition::U64,
+        17..=23 => SomeIpPrimitiveTypeDefinition::I8,
+        24..=30 => SomeIpPrimitiveTypeDefinition::I16,
+        31..=37 => SomeIpPrimitiveTypeDefinition::I32,
+        38..=40 => SomeIpPrimitiveTypeDefinition::I64,
+        41..=42 => SomeIpPrimitiveTypeDefinition::F32,
+        43 => SomeIpPrimitiveTypeDefinition::F64,
+        _ => unreachable!("Invalid translation operation index {index}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_get_someip_primitive_type_matches_indices() {
+        for (&(someip_type, _), &index) in TRANSLATION_OPERATION_INDICES.iter() {
+            assert_eq!(get_someip_primitive_type(index), someip_type);
+        }
+    }
+}

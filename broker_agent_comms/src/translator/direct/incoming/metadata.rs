@@ -16,12 +16,16 @@ use anyhow::Context;
 use anyhow::bail;
 use protobuf::reflect::{FieldDescriptor, RuntimeFieldType, RuntimeType};
 use protobuf::{descriptor::field_descriptor_proto::Type, reflect::MessageDescriptor};
-use sdv_config_provider::vsidl_provider_api::PublicationDescriptor;
+use sdv_comms::id::ServiceFqin;
+use sdv_config_provider::vsidl_provider_api::{PublicationDescriptor, VsidlConfigProvider};
 use someip_config::serde_config::ffi::LenFieldSize;
 use someip_serde_reflect::{
     SomeIpArrayTypeDefinition, SomeIpMessageTypeDefinition, SomeIpPrimitiveTypeDefinition,
     SomeIpStringTypeDefinition, SomeIpStructTypeDefinition,
 };
+use std::collections::HashSet;
+use vsidl_v1::broker_config::LengthFieldSize;
+use vsidl_v1::type_mapping::{NumericType, exts};
 
 use crate::agent::protocol_mapping::SomeIpTypeMapping;
 use crate::translator::direct::incoming::primitive_metadata::PrimitiveTypeMetadata;
@@ -60,16 +64,17 @@ impl SomeIpPublicationMetadata {
         SomeIpPublicationMetadataBuilder
     }
 }
+
 pub(crate) struct SomeIpPublicationMetadataBuilder;
 
 impl SomeIpPublicationMetadataBuilder {
     pub(crate) fn build_publication_metadata(
         &self,
         publication_descriptor: &PublicationDescriptor,
-        type_mapping: &SomeIpTypeMapping,
+        someip_type_mapping: &SomeIpTypeMapping,
     ) -> anyhow::Result<SomeIpPublicationMetadata> {
         let publication_size = publication_descriptor.size_metadata.message_size as usize;
-        match type_mapping.type_mapping() {
+        match someip_type_mapping.type_mapping() {
             None => Ok(SomeIpPublicationMetadata::new(
                 StructTypeMetadata::new(LenFieldSize::ZeroBytes, vec![]),
                 publication_size,
@@ -94,6 +99,24 @@ impl SomeIpPublicationMetadataBuilder {
             &publication_descriptor.message_descriptor,
             someip_struct_type_definition,
         )?;
+        Ok(SomeIpPublicationMetadata::new(translation_metadata, publication_size))
+    }
+
+    pub(crate) async fn build_publication_metadata_from_annotations(
+        &self,
+        publication_descriptor: &PublicationDescriptor,
+        annotated_descriptor: &MessageDescriptor,
+        config_provider: &dyn VsidlConfigProvider,
+        broker_fqin: &ServiceFqin,
+    ) -> anyhow::Result<SomeIpPublicationMetadata> {
+        let publication_size = publication_descriptor.size_metadata.message_size as usize;
+        let translation_metadata =
+            SomeIpMetadataBuilder::build_struct_type_metadata_from_annotations(
+                annotated_descriptor,
+                config_provider,
+                broker_fqin,
+            )
+            .await?;
         Ok(SomeIpPublicationMetadata::new(translation_metadata, publication_size))
     }
 }
@@ -131,6 +154,36 @@ impl SomeIpMetadataBuilder {
             }
             (Some(_), None) => {
                 Err(anyhow::anyhow!("Missing SOME/IP method descriptor for SOME/IP method."))
+            }
+        }
+    }
+
+    pub(crate) async fn build_rpc_metadata_from_annotations(
+        message_descriptor: Option<&MessageDescriptor>,
+        annotated_descriptor: Option<&MessageDescriptor>,
+        config_provider: &dyn VsidlConfigProvider,
+        broker_fqin: &ServiceFqin,
+    ) -> anyhow::Result<SomeIpRpcMetadata> {
+        match (message_descriptor, annotated_descriptor) {
+            (Some(_), Some(annotated)) => Ok(SomeIpRpcMetadata {
+                translation_metadata: Self::build_struct_type_metadata_from_annotations(
+                    annotated,
+                    config_provider,
+                    broker_fqin,
+                )
+                .await?,
+            }),
+            (None, None) => Ok(SomeIpRpcMetadata {
+                translation_metadata: StructTypeMetadata {
+                    someip_len_field_size: LenFieldSize::ZeroBytes,
+                    fields: Vec::new(),
+                },
+            }),
+            (None, Some(_)) => {
+                Err(anyhow::anyhow!("Missing message descriptor for SOME/IP RPC method."))
+            }
+            (Some(_), None) => {
+                Err(anyhow::anyhow!("Missing annotated descriptor for SOME/IP RPC method."))
             }
         }
     }
@@ -396,17 +449,345 @@ impl SomeIpMetadataBuilder {
             || protobuf_field_type == Type::TYPE_MESSAGE
             || protobuf_field_type == Type::TYPE_GROUP
     }
+
+    pub(crate) fn map_length_field_size(
+        length_field_size: Option<LengthFieldSize>,
+    ) -> LenFieldSize {
+        match length_field_size {
+            Some(LengthFieldSize::FIELD_SIZE_ZERO_BYTES) => LenFieldSize::ZeroBytes,
+            Some(LengthFieldSize::FIELD_SIZE_ONE_BYTE) => LenFieldSize::OneByte,
+            Some(LengthFieldSize::FIELD_SIZE_TWO_BYTES) => LenFieldSize::TwoBytes,
+            Some(LengthFieldSize::FIELD_SIZE_FOUR_BYTES) => LenFieldSize::FourBytes,
+            _ => LenFieldSize::ZeroBytes,
+        }
+    }
+
+    pub(crate) fn map_numeric_type(
+        numeric_type: NumericType,
+    ) -> anyhow::Result<SomeIpPrimitiveTypeDefinition> {
+        match numeric_type {
+            NumericType::NUMERIC_INT8 => Ok(SomeIpPrimitiveTypeDefinition::I8),
+            NumericType::NUMERIC_INT16 => Ok(SomeIpPrimitiveTypeDefinition::I16),
+            NumericType::NUMERIC_INT32 => Ok(SomeIpPrimitiveTypeDefinition::I32),
+            NumericType::NUMERIC_INT64 => Ok(SomeIpPrimitiveTypeDefinition::I64),
+            NumericType::NUMERIC_UINT8 => Ok(SomeIpPrimitiveTypeDefinition::U8),
+            NumericType::NUMERIC_UINT16 => Ok(SomeIpPrimitiveTypeDefinition::U16),
+            NumericType::NUMERIC_UINT32 => Ok(SomeIpPrimitiveTypeDefinition::U32),
+            NumericType::NUMERIC_UINT64 => Ok(SomeIpPrimitiveTypeDefinition::U64),
+            NumericType::NUMERIC_FLOAT32 => Ok(SomeIpPrimitiveTypeDefinition::F32),
+            NumericType::NUMERIC_FLOAT64 => Ok(SomeIpPrimitiveTypeDefinition::F64),
+            _ => bail!("Unknown numeric type specified"),
+        }
+    }
+
+    pub(crate) fn map_default_primitive_type(
+        protobuf_field_type: Type,
+    ) -> anyhow::Result<SomeIpPrimitiveTypeDefinition> {
+        match protobuf_field_type {
+            Type::TYPE_INT32 | Type::TYPE_SINT32 | Type::TYPE_SFIXED32 => {
+                Ok(SomeIpPrimitiveTypeDefinition::I32)
+            }
+            Type::TYPE_INT64 | Type::TYPE_SINT64 | Type::TYPE_SFIXED64 => {
+                Ok(SomeIpPrimitiveTypeDefinition::I64)
+            }
+            Type::TYPE_UINT32 | Type::TYPE_FIXED32 => Ok(SomeIpPrimitiveTypeDefinition::U32),
+            Type::TYPE_UINT64 | Type::TYPE_FIXED64 => Ok(SomeIpPrimitiveTypeDefinition::U64),
+            Type::TYPE_FLOAT => Ok(SomeIpPrimitiveTypeDefinition::F32),
+            Type::TYPE_DOUBLE => Ok(SomeIpPrimitiveTypeDefinition::F64),
+            Type::TYPE_BOOL => Ok(SomeIpPrimitiveTypeDefinition::BOOLEAN),
+            Type::TYPE_ENUM => Ok(SomeIpPrimitiveTypeDefinition::I32),
+            proto_type => bail!("Trying to map non-primitive protobuf type {proto_type:?}"),
+        }
+    }
+
+    pub(crate) fn build_array_size_type_from_annotations(
+        annotated_field: &FieldDescriptor,
+    ) -> anyhow::Result<SomeIpSizeType> {
+        let field_options = &annotated_field.proto().options;
+        let array_config = exts::array_config.get(field_options);
+        if let Some(ref config) = array_config {
+            if config.has_fixed_size() {
+                SomeIpSizeType::new(Some(config.fixed_size() as usize), LenFieldSize::ZeroBytes)
+            } else if config.has_len_field_size() {
+                let len_field = Self::map_length_field_size(Some(config.len_field_size()));
+                SomeIpSizeType::new(None, len_field)
+            } else {
+                SomeIpSizeType::new(None, LenFieldSize::FourBytes)
+            }
+        } else {
+            SomeIpSizeType::new(None, LenFieldSize::FourBytes)
+        }
+    }
+
+    pub(crate) fn build_string_size_type_from_annotations(
+        annotated_field: &FieldDescriptor,
+    ) -> anyhow::Result<SomeIpSizeType> {
+        let field_options = &annotated_field.proto().options;
+        let string_config = exts::string_config.get(field_options);
+        if let Some(ref config) = string_config {
+            if config.has_fixed_size() {
+                SomeIpSizeType::new(Some(config.fixed_size() as usize), LenFieldSize::ZeroBytes)
+            } else if config.has_len_field_size() {
+                let len_field = Self::map_length_field_size(Some(config.len_field_size()));
+                SomeIpSizeType::new(None, len_field)
+            } else {
+                SomeIpSizeType::new(None, LenFieldSize::FourBytes)
+            }
+        } else {
+            SomeIpSizeType::new(None, LenFieldSize::FourBytes)
+        }
+    }
+
+    pub(crate) fn map_primitive_type_from_annotations(
+        annotated_field: &FieldDescriptor,
+    ) -> anyhow::Result<SomeIpPrimitiveTypeDefinition> {
+        let protobuf_field_type = annotated_field.proto().type_();
+        if Self::is_not_primitive_protobuf_type(protobuf_field_type) {
+            bail!("Expected a primitive protobuf type, found {:?}", protobuf_field_type);
+        }
+
+        let field_options = &annotated_field.proto().options;
+        if let Some(num_type) =
+            exts::numeric_type.get(field_options).and_then(|e| e.enum_value().ok())
+        {
+            Self::map_numeric_type(num_type)
+        } else {
+            Self::map_default_primitive_type(protobuf_field_type)
+        }
+    }
+
+    pub(crate) async fn build_field_type_metadata_from_annotations(
+        annotated_field: &FieldDescriptor,
+        config_provider: &dyn VsidlConfigProvider,
+        broker_fqin: &ServiceFqin,
+    ) -> anyhow::Result<FieldTypeMetadata> {
+        let field_options = &annotated_field.proto().options;
+        let is_repeated = annotated_field.is_repeated();
+        let protobuf_field_type = annotated_field.proto().type_();
+
+        if is_repeated || protobuf_field_type == Type::TYPE_BYTES {
+            let array_meta = Self::build_array_type_metadata_from_annotations(
+                annotated_field,
+                config_provider,
+                broker_fqin,
+            )
+            .await?;
+            Ok(FieldTypeMetadata::Array(array_meta))
+        } else if protobuf_field_type == Type::TYPE_MESSAGE {
+            let RuntimeType::Message(nested_annotated_msg) =
+                annotated_field.singular_runtime_type()
+            else {
+                bail!(
+                    "SOME/IP structs can only map to protobuf messages. Field name: \"{}\"",
+                    annotated_field.name()
+                );
+            };
+            let struct_config = exts::struct_config.get(field_options);
+            let nested_msg = if let Some(mapped_name) = struct_config
+                .as_ref()
+                .and_then(|c| c.message_mapping.as_deref())
+                .filter(|s| !s.is_empty())
+            {
+                config_provider
+                    .get_message_descriptor(broker_fqin, mapped_name)
+                    .await
+                    .with_context(|| {
+                        format!(
+                            "Unable to fetch message descriptor for mapped message \"{}\"",
+                            mapped_name
+                        )
+                    })?
+            } else {
+                nested_annotated_msg
+            };
+            let nested_struct = Box::pin(Self::build_struct_type_metadata_from_annotations(
+                &nested_msg,
+                config_provider,
+                broker_fqin,
+            ))
+            .await?;
+            Ok(FieldTypeMetadata::Struct(nested_struct))
+        } else if protobuf_field_type == Type::TYPE_STRING {
+            let string_meta = Self::build_string_type_metadata_from_annotations(annotated_field)?;
+            Ok(FieldTypeMetadata::String(string_meta))
+        } else {
+            let primitive_meta =
+                Self::build_primitive_type_metadata_from_annotations(annotated_field)?;
+            Ok(FieldTypeMetadata::Primitive(primitive_meta))
+        }
+    }
+
+    pub(crate) async fn build_struct_type_metadata_from_annotations(
+        annotated_descriptor: &MessageDescriptor,
+        config_provider: &dyn VsidlConfigProvider,
+        broker_fqin: &ServiceFqin,
+    ) -> anyhow::Result<StructTypeMetadata> {
+        let message_config = exts::message_config.get(&annotated_descriptor.proto().options);
+
+        let struct_len_field_size = message_config
+            .as_ref()
+            .and_then(|config| config.len_field_size.as_ref())
+            .and_then(|size| size.enum_value().ok())
+            .map(|size| Self::map_length_field_size(Some(size)))
+            .unwrap_or(LenFieldSize::ZeroBytes);
+
+        let mut field_descriptors: Vec<FieldDescriptor> = annotated_descriptor.fields().collect();
+        field_descriptors.sort_by_key(|f| f.number());
+
+        if let Some(ref config) = message_config {
+            if !config.field_numbers.is_empty() {
+                let mut ordered_fields = Vec::new();
+                let mut seen_fields = HashSet::new();
+                for &field_num in &config.field_numbers {
+                    if seen_fields.contains(&field_num) {
+                        bail!(
+                            "Field number {} specified multiple times in message_config for message {}",
+                            field_num,
+                            annotated_descriptor.full_name()
+                        )
+                    }
+                    seen_fields.insert(field_num);
+                    if let Some(field_desc) = annotated_descriptor.field_by_number(field_num) {
+                        ordered_fields.push(field_desc);
+                    } else {
+                        bail!(
+                            "Field number {} specified in message_config not found in message \"{}\"",
+                            field_num,
+                            annotated_descriptor.full_name()
+                        );
+                    }
+                }
+                field_descriptors = ordered_fields;
+            }
+        }
+
+        let mut fields = Vec::new();
+        for annotated_field in field_descriptors {
+            let field_options = &annotated_field.proto().options;
+            let field_number = annotated_field.number() as u32;
+
+            let field_type_metadata = Self::build_field_type_metadata_from_annotations(
+                &annotated_field,
+                config_provider,
+                broker_fqin,
+            )
+            .await
+            .with_context(|| {
+                format!(
+                    "Error parsing field with name: \"{}\", in proto message: \"{}\"",
+                    annotated_field.name(),
+                    annotated_descriptor.full_name()
+                )
+            })?;
+
+            let skip_translation = exts::skip_translation.get(field_options).unwrap_or(false);
+            fields.push(FieldMetadata::new_with_skip(
+                field_number,
+                field_type_metadata,
+                skip_translation,
+            ));
+        }
+
+        Ok(StructTypeMetadata::new(struct_len_field_size, fields))
+    }
+
+    async fn build_array_type_metadata_from_annotations(
+        annotated_field: &FieldDescriptor,
+        config_provider: &dyn VsidlConfigProvider,
+        broker_fqin: &ServiceFqin,
+    ) -> anyhow::Result<ArrayTypeMetadata> {
+        let size_type = Self::build_array_size_type_from_annotations(annotated_field)?;
+
+        let is_repeated = annotated_field.is_repeated();
+        let protobuf_field_type = annotated_field.proto().type_();
+
+        if !is_repeated {
+            if protobuf_field_type != Type::TYPE_BYTES {
+                bail!(
+                    "SOME/IP array types can only be mapped to repeated fields or to bytes fields - found {:?} for field {:?}",
+                    protobuf_field_type,
+                    annotated_field.name()
+                );
+            }
+            return Ok(ArrayTypeMetadata::new_bytes(size_type));
+        }
+
+        match annotated_field.runtime_field_type() {
+            RuntimeFieldType::Repeated(RuntimeType::Message(nested_annotated_msg)) => {
+                let field_options = &annotated_field.proto().options;
+                let struct_config = exts::struct_config.get(field_options);
+                let nested_msg = if let Some(mapped_name) = struct_config
+                    .as_ref()
+                    .and_then(|c| c.message_mapping.as_deref())
+                    .filter(|s| !s.is_empty())
+                {
+                    config_provider
+                        .get_message_descriptor(broker_fqin, mapped_name)
+                        .await
+                        .with_context(|| {
+                            format!(
+                                "Unable to fetch message descriptor for mapped message \"{}\"",
+                                mapped_name
+                            )
+                        })?
+                } else {
+                    nested_annotated_msg
+                };
+                let nested_struct = Box::pin(Self::build_struct_type_metadata_from_annotations(
+                    &nested_msg,
+                    config_provider,
+                    broker_fqin,
+                ))
+                .await?;
+                Ok(ArrayTypeMetadata::new_struct(size_type, nested_struct))
+            }
+            RuntimeFieldType::Repeated(RuntimeType::String) => {
+                let string_meta =
+                    Self::build_string_type_metadata_from_annotations(annotated_field)?;
+                Ok(ArrayTypeMetadata::new_string(size_type, string_meta))
+            }
+            RuntimeFieldType::Repeated(RuntimeType::VecU8) => {
+                // TODO(b/552891853): Change when we have a dedicated bytes_config
+                Ok(ArrayTypeMetadata::new_repeated_bytes(size_type, size_type))
+            }
+            _ => {
+                let primitive_type = Self::map_primitive_type_from_annotations(annotated_field)?;
+                ArrayTypeMetadata::new_primitive(size_type, primitive_type, protobuf_field_type)
+            }
+        }
+    }
+
+    fn build_string_type_metadata_from_annotations(
+        annotated_field: &FieldDescriptor,
+    ) -> anyhow::Result<StringTypeMetadata> {
+        let protobuf_field_type = annotated_field.proto().type_();
+        if protobuf_field_type != Type::TYPE_STRING {
+            bail!("Expected a string protobuf type, found {:?}", protobuf_field_type);
+        }
+
+        let size_type = Self::build_string_size_type_from_annotations(annotated_field)?;
+        Ok(StringTypeMetadata::new(size_type))
+    }
+
+    fn build_primitive_type_metadata_from_annotations(
+        annotated_field: &FieldDescriptor,
+    ) -> anyhow::Result<PrimitiveTypeMetadata> {
+        let protobuf_field_type = annotated_field.proto().type_();
+        let primitive_type = Self::map_primitive_type_from_annotations(annotated_field)?;
+        PrimitiveTypeMetadata::new(primitive_type, protobuf_field_type)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::translator::direct::incoming::array_metadata::ArrayType;
+    use protobuf::Message;
     use protobuf::descriptor::{
         DescriptorProto, FieldDescriptorProto, FileDescriptorProto, field_descriptor_proto::Label,
     };
     use protobuf::reflect::FileDescriptor;
-    use sdv_config_provider::vsidl_provider_api::SizeMetadata;
+    use sdv_config_provider::vsidl_provider_api::{MockVsidlConfigProvider, SizeMetadata};
     use someip_config::serde_config::ffi::StringType;
     use someip_serde_reflect::SomeIpStructFieldTypeDefinition;
 
@@ -426,6 +807,16 @@ mod tests {
             field.set_type_name(tn.to_string());
         }
         field
+    }
+
+    fn test_broker_fqin() -> ServiceFqin {
+        ServiceFqin::builder()
+            .sdv_vm_name("instance1")
+            .sdv_package_name("test.package")
+            .service_bundle_name("TestBundle")
+            .service_instance_name("num1")
+            .build()
+            .unwrap()
     }
 
     fn file_descriptor_for_test() -> FileDescriptorProto {
@@ -1058,5 +1449,334 @@ mod tests {
             result.unwrap_err().to_string(),
             "Missing SOME/IP method descriptor for SOME/IP method."
         );
+    }
+
+    #[tokio::test]
+    async fn test_build_struct_from_annotations_field_numbers_reorder() {
+        use protobuf::Message;
+
+        let mut msg = DescriptorProto::new();
+        msg.set_name("ReorderTest".to_string());
+        msg.field.push(make_field("field1", 1, Type::TYPE_UINT32, Label::LABEL_OPTIONAL, None));
+        msg.field.push(make_field("field2", 2, Type::TYPE_STRING, Label::LABEL_OPTIONAL, None));
+        msg.field.push(make_field("field3", 3, Type::TYPE_INT32, Label::LABEL_OPTIONAL, None));
+
+        let mut config = vsidl_v1::type_mapping::StructMessageConfig::new();
+        config.field_numbers = vec![3, 1];
+        msg.options
+            .mut_or_insert_default()
+            .mut_unknown_fields()
+            .add_length_delimited(50300, config.write_to_bytes().unwrap());
+
+        let mut file = FileDescriptorProto::new();
+        file.set_name("test_reorder.proto".to_string());
+        file.message_type.push(msg);
+
+        let file_desc = FileDescriptor::new_dynamic(file, &[]).unwrap();
+        let message_desc = file_desc.message_by_package_relative_name("ReorderTest").unwrap();
+
+        let config_provider = MockVsidlConfigProvider::new();
+        let broker_fqin = test_broker_fqin();
+
+        let metadata = SomeIpMetadataBuilder::build_struct_type_metadata_from_annotations(
+            &message_desc,
+            &config_provider,
+            &broker_fqin,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(metadata.fields.len(), 2);
+        assert_eq!(metadata.fields[0].protobuf_field_number, 3);
+        assert_eq!(metadata.fields[1].protobuf_field_number, 1);
+    }
+
+    #[tokio::test]
+    async fn test_build_struct_from_annotations_default_ascending() {
+        let mut msg = DescriptorProto::new();
+        msg.set_name("AscendingTest".to_string());
+        msg.field.push(make_field("field3", 3, Type::TYPE_INT32, Label::LABEL_OPTIONAL, None));
+        msg.field.push(make_field("field1", 1, Type::TYPE_UINT32, Label::LABEL_OPTIONAL, None));
+        msg.field.push(make_field("field2", 2, Type::TYPE_STRING, Label::LABEL_OPTIONAL, None));
+
+        let mut file = FileDescriptorProto::new();
+        file.set_name("test_ascending.proto".to_string());
+        file.message_type.push(msg);
+
+        let file_desc = FileDescriptor::new_dynamic(file, &[]).unwrap();
+        let message_desc = file_desc.message_by_package_relative_name("AscendingTest").unwrap();
+
+        let config_provider = MockVsidlConfigProvider::new();
+        let broker_fqin = test_broker_fqin();
+
+        let metadata = SomeIpMetadataBuilder::build_struct_type_metadata_from_annotations(
+            &message_desc,
+            &config_provider,
+            &broker_fqin,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(metadata.fields.len(), 3);
+        assert_eq!(metadata.fields[0].protobuf_field_number, 1);
+        assert_eq!(metadata.fields[1].protobuf_field_number, 2);
+        assert_eq!(metadata.fields[2].protobuf_field_number, 3);
+    }
+
+    #[tokio::test]
+    async fn test_build_struct_from_annotations_len_field_size() {
+        use protobuf::{EnumOrUnknown, Message};
+
+        let mut msg = DescriptorProto::new();
+        msg.set_name("ConfigTest".to_string());
+
+        let field1 = make_field("field1", 1, Type::TYPE_UINT32, Label::LABEL_OPTIONAL, None);
+        let field2 = make_field("field2", 2, Type::TYPE_STRING, Label::LABEL_OPTIONAL, None);
+
+        msg.field.push(field1);
+        msg.field.push(field2);
+
+        let mut config = vsidl_v1::type_mapping::StructMessageConfig::new();
+        config.len_field_size = Some(EnumOrUnknown::new(LengthFieldSize::FIELD_SIZE_TWO_BYTES));
+        msg.options
+            .mut_or_insert_default()
+            .mut_unknown_fields()
+            .add_length_delimited(50300, config.write_to_bytes().unwrap());
+
+        let mut file = FileDescriptorProto::new();
+        file.set_name("test_config.proto".to_string());
+        file.message_type.push(msg);
+
+        let file_desc = FileDescriptor::new_dynamic(file, &[]).unwrap();
+        let message_desc = file_desc.message_by_package_relative_name("ConfigTest").unwrap();
+
+        let config_provider = MockVsidlConfigProvider::new();
+        let broker_fqin = test_broker_fqin();
+
+        let metadata = SomeIpMetadataBuilder::build_struct_type_metadata_from_annotations(
+            &message_desc,
+            &config_provider,
+            &broker_fqin,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(metadata.someip_len_field_size, LenFieldSize::TwoBytes);
+        assert_eq!(metadata.fields.len(), 2);
+        assert_eq!(metadata.fields[0].protobuf_field_number, 1);
+        assert_eq!(metadata.fields[1].protobuf_field_number, 2);
+    }
+
+    #[tokio::test]
+    async fn test_build_struct_from_annotations_numeric_type_and_defaults() {
+        use protobuf::Enum;
+
+        let mut msg = DescriptorProto::new();
+        msg.set_name("NumericTest".to_string());
+
+        let mut field1 = make_field("field1", 1, Type::TYPE_INT32, Label::LABEL_OPTIONAL, None);
+        field1
+            .options
+            .mut_or_insert_default()
+            .mut_unknown_fields()
+            .add_varint(50300, NumericType::NUMERIC_INT8.value() as u64);
+
+        let field2 = make_field("field2", 2, Type::TYPE_UINT32, Label::LABEL_OPTIONAL, None);
+        let field3 = make_field("field3", 3, Type::TYPE_SINT32, Label::LABEL_OPTIONAL, None);
+
+        msg.field.push(field1);
+        msg.field.push(field2);
+        msg.field.push(field3);
+
+        let mut file = FileDescriptorProto::new();
+        file.set_name("test_numeric.proto".to_string());
+        file.message_type.push(msg);
+
+        let file_desc = FileDescriptor::new_dynamic(file, &[]).unwrap();
+        let message_desc = file_desc.message_by_package_relative_name("NumericTest").unwrap();
+
+        let config_provider = MockVsidlConfigProvider::new();
+        let broker_fqin = test_broker_fqin();
+
+        let metadata = SomeIpMetadataBuilder::build_struct_type_metadata_from_annotations(
+            &message_desc,
+            &config_provider,
+            &broker_fqin,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(metadata.fields.len(), 3);
+        assert_eq!(
+            metadata.fields[0].field_type,
+            FieldTypeMetadata::Primitive(
+                PrimitiveTypeMetadata::new(SomeIpPrimitiveTypeDefinition::I8, Type::TYPE_INT32)
+                    .unwrap()
+            )
+        );
+        assert_eq!(
+            metadata.fields[1].field_type,
+            FieldTypeMetadata::Primitive(
+                PrimitiveTypeMetadata::new(SomeIpPrimitiveTypeDefinition::U32, Type::TYPE_UINT32)
+                    .unwrap()
+            )
+        );
+        assert_eq!(
+            metadata.fields[2].field_type,
+            FieldTypeMetadata::Primitive(
+                PrimitiveTypeMetadata::new(SomeIpPrimitiveTypeDefinition::I32, Type::TYPE_SINT32)
+                    .unwrap()
+            )
+        );
+    }
+
+    #[tokio::test]
+    async fn test_build_struct_from_annotations_nested_struct_message_mapping() {
+        use protobuf::Message;
+        use vsidl_v1::type_mapping::StructFieldConfig;
+
+        let mut child_default_msg = DescriptorProto::new();
+        child_default_msg.set_name("ChildDefault".to_string());
+        child_default_msg.field.push(make_field(
+            "x",
+            1,
+            Type::TYPE_INT32,
+            Label::LABEL_OPTIONAL,
+            None,
+        ));
+
+        let mut child_custom_msg = DescriptorProto::new();
+        child_custom_msg.set_name("ChildCustom".to_string());
+        child_custom_msg.field.push(make_field(
+            "y",
+            1,
+            Type::TYPE_STRING,
+            Label::LABEL_OPTIONAL,
+            None,
+        ));
+
+        let mut parent_msg = DescriptorProto::new();
+        parent_msg.set_name("Parent".to_string());
+
+        let mut field1 = make_field(
+            "child_singular",
+            1,
+            Type::TYPE_MESSAGE,
+            Label::LABEL_OPTIONAL,
+            Some(".ChildDefault"),
+        );
+        let mut struct_config1 = StructFieldConfig::new();
+        struct_config1.message_mapping = Some("ChildCustom".to_string());
+        field1
+            .options
+            .mut_or_insert_default()
+            .mut_unknown_fields()
+            .add_length_delimited(50303, struct_config1.write_to_bytes().unwrap());
+
+        let mut field2 = make_field(
+            "child_repeated",
+            2,
+            Type::TYPE_MESSAGE,
+            Label::LABEL_REPEATED,
+            Some(".ChildDefault"),
+        );
+        let mut struct_config2 = StructFieldConfig::new();
+        struct_config2.message_mapping = Some("ChildCustom".to_string());
+        field2
+            .options
+            .mut_or_insert_default()
+            .mut_unknown_fields()
+            .add_length_delimited(50303, struct_config2.write_to_bytes().unwrap());
+
+        parent_msg.field.push(field1);
+        parent_msg.field.push(field2);
+
+        let mut file = FileDescriptorProto::new();
+        file.set_name("test_mapping.proto".to_string());
+        file.message_type.push(child_default_msg);
+        file.message_type.push(child_custom_msg);
+        file.message_type.push(parent_msg);
+
+        let file_desc = FileDescriptor::new_dynamic(file, &[]).unwrap();
+        let parent_desc = file_desc.message_by_package_relative_name("Parent").unwrap();
+        let custom_desc = file_desc.message_by_package_relative_name("ChildCustom").unwrap();
+
+        let mut mock_provider = MockVsidlConfigProvider::new();
+        let custom_desc_clone = custom_desc.clone();
+        mock_provider
+            .expect_get_message_descriptor()
+            .with(mockall::predicate::always(), mockall::predicate::eq("ChildCustom"))
+            .returning(move |_, _| Ok(custom_desc_clone.clone()));
+
+        let broker_fqin = test_broker_fqin();
+
+        let metadata = SomeIpMetadataBuilder::build_struct_type_metadata_from_annotations(
+            &parent_desc,
+            &mock_provider,
+            &broker_fqin,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(metadata.fields.len(), 2);
+
+        match &metadata.fields[0].field_type {
+            FieldTypeMetadata::Struct(nested) => {
+                assert_eq!(nested.fields.len(), 1);
+                assert_eq!(nested.fields[0].protobuf_field_number, 1);
+                assert!(matches!(nested.fields[0].field_type, FieldTypeMetadata::String(_)));
+            }
+            _ => panic!("Expected FieldTypeMetadata::Struct for field 1"),
+        }
+
+        match &metadata.fields[1].field_type {
+            FieldTypeMetadata::Array(array_meta) => match &array_meta.array_type {
+                ArrayType::Struct(nested) => {
+                    assert_eq!(nested.fields.len(), 1);
+                    assert_eq!(nested.fields[0].protobuf_field_number, 1);
+                    assert!(matches!(nested.fields[0].field_type, FieldTypeMetadata::String(_)));
+                }
+                _ => panic!("Expected ArrayType::Struct for field 2"),
+            },
+            _ => panic!("Expected FieldTypeMetadata::Array for field 2"),
+        }
+    }
+
+    #[tokio::test]
+    async fn test_build_struct_from_annotations_skip_translation() {
+        let mut msg = DescriptorProto::new();
+        msg.set_name("SkipTest".to_string());
+
+        let field1 = make_field("field1", 1, Type::TYPE_UINT32, Label::LABEL_OPTIONAL, None);
+        let mut field2 = make_field("field2", 2, Type::TYPE_UINT32, Label::LABEL_OPTIONAL, None);
+        field2.options.mut_or_insert_default().mut_unknown_fields().add_varint(50304, 1); // skip_translation = true
+        let field3 = make_field("field3", 3, Type::TYPE_UINT32, Label::LABEL_OPTIONAL, None);
+
+        msg.field.push(field1);
+        msg.field.push(field2);
+        msg.field.push(field3);
+
+        let mut file = FileDescriptorProto::new();
+        file.set_name("test_skip.proto".to_string());
+        file.message_type.push(msg);
+
+        let file_desc = FileDescriptor::new_dynamic(file, &[]).unwrap();
+        let message_desc = file_desc.message_by_package_relative_name("SkipTest").unwrap();
+
+        let config_provider = MockVsidlConfigProvider::new();
+        let broker_fqin = test_broker_fqin();
+
+        let metadata = SomeIpMetadataBuilder::build_struct_type_metadata_from_annotations(
+            &message_desc,
+            &config_provider,
+            &broker_fqin,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(metadata.fields.len(), 3);
+        assert!(!metadata.fields[0].skip_translation);
+        assert!(metadata.fields[1].skip_translation);
+        assert!(!metadata.fields[2].skip_translation);
     }
 }
