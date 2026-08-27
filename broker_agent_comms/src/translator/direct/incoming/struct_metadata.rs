@@ -27,11 +27,27 @@ use crate::translator::direct::incoming::{
 pub(crate) struct FieldMetadata {
     pub(crate) protobuf_field_number: u32,
     pub(crate) field_type: FieldTypeMetadata,
+    pub(crate) skip_translation: bool,
 }
 
 impl FieldMetadata {
     pub(crate) fn new(protobuf_field_number: u32, field_type: FieldTypeMetadata) -> Self {
-        Self { protobuf_field_number, field_type }
+        Self { protobuf_field_number, field_type, skip_translation: false }
+    }
+
+    pub(crate) fn new_with_skip(
+        protobuf_field_number: u32,
+        field_type: FieldTypeMetadata,
+        skip_translation: bool,
+    ) -> Self {
+        Self { protobuf_field_number, field_type, skip_translation }
+    }
+
+    pub(crate) fn skip_data<'input_lt, R: ISomeIpReader<'input_lt>>(
+        &self,
+        someip_reader: &mut R,
+    ) -> anyhow::Result<()> {
+        self.field_type.skip_data(someip_reader)
     }
 
     pub(crate) fn translate_data<
@@ -44,24 +60,19 @@ impl FieldMetadata {
         someip_reader: &mut R,
         protobuf_writer: &mut W,
     ) -> anyhow::Result<()> {
-        match &self.field_type {
-            FieldTypeMetadata::Primitive(primitive_type_metadata) => primitive_type_metadata
-                .translate_data(someip_reader, self.protobuf_field_number, protobuf_writer),
-            FieldTypeMetadata::Array(array_type_metadata) => array_type_metadata.translate_data(
-                someip_reader,
-                self.protobuf_field_number,
-                protobuf_writer,
-            ),
-            FieldTypeMetadata::String(string_type_metadata) => string_type_metadata.translate_data(
-                someip_reader,
-                self.protobuf_field_number,
-                protobuf_writer,
-            ),
-            FieldTypeMetadata::Struct(struct_type_metadata) => struct_type_metadata.translate_data(
-                someip_reader,
-                self.protobuf_field_number,
-                protobuf_writer,
-            ),
+        if self.skip_translation {
+            self.skip_data(someip_reader)
+        } else {
+            match &self.field_type {
+                FieldTypeMetadata::Primitive(primitive_type_metadata) => primitive_type_metadata
+                    .translate_data(someip_reader, self.protobuf_field_number, protobuf_writer),
+                FieldTypeMetadata::Array(array_type_metadata) => array_type_metadata
+                    .translate_data(someip_reader, self.protobuf_field_number, protobuf_writer),
+                FieldTypeMetadata::String(string_type_metadata) => string_type_metadata
+                    .translate_data(someip_reader, self.protobuf_field_number, protobuf_writer),
+                FieldTypeMetadata::Struct(struct_type_metadata) => struct_type_metadata
+                    .translate_data(someip_reader, self.protobuf_field_number, protobuf_writer),
+            }
         }
     }
 }
@@ -74,6 +85,28 @@ pub(crate) enum FieldTypeMetadata {
     Struct(StructTypeMetadata),
 }
 
+impl FieldTypeMetadata {
+    pub(crate) fn skip_data<'input_lt, R: ISomeIpReader<'input_lt>>(
+        &self,
+        someip_reader: &mut R,
+    ) -> anyhow::Result<()> {
+        match self {
+            FieldTypeMetadata::Primitive(primitive_type_metadata) => {
+                primitive_type_metadata.skip_data(someip_reader)
+            }
+            FieldTypeMetadata::String(string_type_metadata) => {
+                string_type_metadata.skip_data(someip_reader)
+            }
+            FieldTypeMetadata::Array(array_type_metadata) => {
+                array_type_metadata.skip_data(someip_reader)
+            }
+            FieldTypeMetadata::Struct(struct_type_metadata) => {
+                struct_type_metadata.skip_data(someip_reader)
+            }
+        }
+    }
+}
+
 #[derive(Debug, PartialEq, Clone)]
 pub(crate) struct StructTypeMetadata {
     pub(crate) someip_len_field_size: LenFieldSize,
@@ -83,6 +116,36 @@ pub(crate) struct StructTypeMetadata {
 impl StructTypeMetadata {
     pub(crate) fn new(someip_len_field_size: LenFieldSize, fields: Vec<FieldMetadata>) -> Self {
         Self { someip_len_field_size, fields }
+    }
+
+    pub(crate) fn skip_data<'input_lt, R: ISomeIpReader<'input_lt>>(
+        &self,
+        someip_reader: &mut R,
+    ) -> anyhow::Result<()> {
+        match self.someip_len_field_size {
+            LenFieldSize::OneByte => {
+                let size = someip_reader.read_u8()? as usize;
+                someip_reader.available_for_unchecked_reads(size)?;
+                someip_reader.advance_by(size);
+            }
+            LenFieldSize::TwoBytes => {
+                let size = someip_reader.read_u16()? as usize;
+                someip_reader.available_for_unchecked_reads(size)?;
+                someip_reader.advance_by(size);
+            }
+            LenFieldSize::FourBytes => {
+                let size = someip_reader.read_u32()? as usize;
+                someip_reader.available_for_unchecked_reads(size)?;
+                someip_reader.advance_by(size);
+            }
+            LenFieldSize::ZeroBytes => {
+                for field in &self.fields {
+                    field.skip_data(someip_reader)?;
+                }
+            }
+            _ => unreachable!(),
+        }
+        Ok(())
     }
 
     pub(crate) fn translate_data<

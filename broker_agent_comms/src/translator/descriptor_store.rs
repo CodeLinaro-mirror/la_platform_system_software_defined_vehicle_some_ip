@@ -27,8 +27,10 @@ use crate::agent::protocol_mapping::MessageTranslationMode;
 use crate::agent::protocol_mapping::ProtocolMapping;
 use crate::agent::protocol_mapping::SdvServiceUnitInterface;
 use crate::agent::protocol_mapping::SdvServiceUnitMapping;
+use crate::agent::protocol_mapping::SomeIpEvent;
 use crate::agent::protocol_mapping::SomeIpEventMappingInfo;
 use crate::agent::protocol_mapping::SomeIpEventMappingType;
+use crate::agent::protocol_mapping::SomeIpMethod;
 use crate::agent::protocol_mapping::SomeIpRpcMappingInfo;
 use crate::agent::protocol_mapping::SomeIpServiceInstanceMapping;
 use crate::translator::direct::group_metadata::SomeIpGroupPublicationMetadata;
@@ -90,7 +92,7 @@ impl SomeIpDescriptorStore {
     #[tracing::instrument(skip_all)]
     pub(crate) async fn create(
         protocol_mapping: &ProtocolMapping,
-        _v2_protocol_mapping: &ProtocolMapping,
+        v2_protocol_mapping: &ProtocolMapping,
         type_mapping: &TypeMapping,
         config_provider: &dyn VsidlConfigProvider,
         broker_fqin: &ServiceFqin,
@@ -118,7 +120,270 @@ impl SomeIpDescriptorStore {
         )
         .await;
 
+        Self::process_v2_someip_service_instances(
+            &v2_protocol_mapping.someip_service_instances,
+            &mut publication_by_unit_type,
+            &mut rpc_by_unit_type,
+            config_provider,
+            broker_fqin,
+            &mut descriptor_store,
+        )
+        .await;
+
+        Self::process_v2_sdv_service_units(
+            &v2_protocol_mapping.sdv_service_units,
+            &mut publication_by_unit_type,
+            config_provider,
+            broker_fqin,
+            &mut descriptor_store,
+        )
+        .await;
+
         descriptor_store
+    }
+
+    async fn process_v2_someip_service_instances(
+        someip_service_instances: &[SomeIpServiceInstanceMapping],
+        publication_by_unit_type: &mut HashMap<UnitType, Arc<PublicationDescriptor>>,
+        rpc_by_unit_type: &mut HashMap<(UnitType, String), Arc<RpcMethodDescriptor>>,
+        config_provider: &dyn VsidlConfigProvider,
+        broker_fqin: &ServiceFqin,
+        descriptor_store: &mut SomeIpDescriptorStore,
+    ) {
+        for service_instance in someip_service_instances {
+            let someip_service =
+                &service_instance.someip_service_instance_info.someip_service_instance;
+
+            for event in &service_instance.event_infos {
+                if let SomeIpEventMappingType::SIMPLE(ref broker_service_unit) =
+                    event.event_mapping_type
+                {
+                    let Ok(publication_descriptor) = Self::fetch_descriptor(
+                        publication_by_unit_type,
+                        config_provider,
+                        broker_fqin,
+                        &broker_service_unit.unit_type,
+                    )
+                    .await
+                    .inspect_err(|e| {
+                        log::error!(
+                            "Unable to fetch publication descriptor for unit type {} - {e:#?}",
+                            broker_service_unit.unit_type
+                        );
+                    }) else {
+                        log::error!(
+                            "SOME/IP event {:?} will not be mapped",
+                            SomeIpEvent::new(*someip_service, event.event_id, event.eventgroup_id)
+                        );
+                        continue;
+                    };
+
+                    let annotated_descriptor = if let Some(ref mapped_unit_type) =
+                        broker_service_unit.message_mapping
+                    {
+                        match Self::fetch_descriptor(
+                            publication_by_unit_type,
+                            config_provider,
+                            broker_fqin,
+                            mapped_unit_type,
+                        )
+                        .await
+                        {
+                            Ok(mapped_desc) => mapped_desc.message_descriptor.clone(),
+                            Err(e) => {
+                                log::error!(
+                                    "Unable to fetch descriptor for {mapped_unit_type}: {e:#?}. Using default descriptor {}",
+                                    broker_service_unit.unit_type
+                                );
+                                publication_descriptor.message_descriptor.clone()
+                            }
+                        }
+                    } else {
+                        publication_descriptor.message_descriptor.clone()
+                    };
+
+                    let id = SomeIpDescriptorId::new_event_id(
+                        someip_service.service_id,
+                        someip_service.version.major as u8,
+                        event.event_id,
+                    );
+
+                    match SomeIpPublicationMetadata::builder()
+                        .build_publication_metadata_from_annotations(
+                            &publication_descriptor,
+                            &annotated_descriptor,
+                            config_provider,
+                            broker_fqin,
+                        )
+                        .await
+                    {
+                        Ok(metadata) => {
+                            descriptor_store.someip_metadata.insert(id, metadata);
+                        }
+                        Err(e) => {
+                            log::error!(
+                                "Unable to build v2 publication metadata for event {id:?}: {e:#?}"
+                            );
+                        }
+                    }
+                }
+            }
+
+            for rpc_info in service_instance.rpc_infos.iter() {
+                for rpc_method in rpc_info.rpc_method_infos.iter() {
+                    let Ok(rpc_descriptor) = Self::fetch_rpc_descriptor(
+                        rpc_by_unit_type,
+                        config_provider,
+                        broker_fqin,
+                        &rpc_info.broker_service_unit.unit_type,
+                        rpc_method.sdv_method_name.clone(),
+                    )
+                    .await
+                    .inspect_err(|e| {
+                        log::error!(
+                            "Unable to fetch rpc descriptor for unit type {} and method name {} - {e:#?}",
+                            rpc_info.broker_service_unit.unit_type,
+                            rpc_method.sdv_method_name
+                        );
+                    }) else {
+                        log::error!("SOME/IP method {:?} will not be mapped", SomeIpMethod { someip_service: *someip_service, someip_method_id: rpc_method.someip_method_id });
+                        continue;
+                    };
+
+                    let annotated_descriptor = if let Some(ref mapped_unit_type) =
+                        rpc_method.service_return_mapping
+                    {
+                        match Self::fetch_descriptor(
+                            publication_by_unit_type,
+                            config_provider,
+                            broker_fqin,
+                            mapped_unit_type,
+                        )
+                        .await
+                        {
+                            Ok(mapped_desc) => Some(mapped_desc.message_descriptor.clone()),
+                            Err(e) => {
+                                log::error!(
+                                    "Unable to fetch return descriptor for {mapped_unit_type}: {e:#?}. Using default descriptor {}",
+                                    rpc_info.broker_service_unit.unit_type,
+                                );
+                                rpc_descriptor.response_message.clone()
+                            }
+                        }
+                    } else {
+                        rpc_descriptor.response_message.clone()
+                    };
+
+                    let id = SomeIpDescriptorId::new_method_id(
+                        someip_service.service_id,
+                        someip_service.version.major as u8,
+                        rpc_method.someip_method_id,
+                        RpcMode::Response,
+                    );
+
+                    match SomeIpMetadataBuilder::build_rpc_metadata_from_annotations(
+                        rpc_descriptor.response_message.as_ref(),
+                        annotated_descriptor.as_ref(),
+                        config_provider,
+                        broker_fqin,
+                    )
+                    .await
+                    {
+                        Ok(metadata) => {
+                            descriptor_store.someip_rpc_metadata.insert(id, metadata);
+                        }
+                        Err(e) => {
+                            log::error!(
+                                "Unable to build v2 rpc response metadata for method {id:?}: {e:#?}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    async fn process_v2_sdv_service_units(
+        sdv_service_units: &[SdvServiceUnitMapping],
+        publication_by_unit_type: &mut HashMap<UnitType, Arc<PublicationDescriptor>>,
+        config_provider: &dyn VsidlConfigProvider,
+        broker_fqin: &ServiceFqin,
+        descriptor_store: &mut SomeIpDescriptorStore,
+    ) {
+        for service_unit in sdv_service_units.iter() {
+            if let SdvServiceUnitInterface::RPC(ref rpc_mapping) =
+                service_unit.service_unit_interface
+            {
+                for rpc_info in rpc_mapping.rpc_method_infos.iter() {
+                    let rpc_descriptor = match config_provider
+                        .get_rpc_method_descriptor(
+                            broker_fqin,
+                            &service_unit.unit_type,
+                            &rpc_info.sdv_method_name,
+                        )
+                        .await
+                    {
+                        Ok(descriptor) => descriptor,
+                        Err(e) => {
+                            log::error!(
+                                "Unable to fetch rpc descriptor for unit type {:?} and method {:?}: {e}",
+                                service_unit.unit_type,
+                                rpc_info.sdv_method_name
+                            );
+                            continue;
+                        }
+                    };
+
+                    let annotated_descriptor = if let Some(ref mapped_unit_type) =
+                        rpc_info.service_arg_mapping
+                    {
+                        match Self::fetch_descriptor(
+                            publication_by_unit_type,
+                            config_provider,
+                            broker_fqin,
+                            mapped_unit_type,
+                        )
+                        .await
+                        {
+                            Ok(mapped_desc) => Some(mapped_desc.message_descriptor.clone()),
+                            Err(e) => {
+                                log::error!(
+                                    "Unable to fetch mapped arg descriptor for {mapped_unit_type}: {e:#?}"
+                                );
+                                rpc_descriptor.request_message.clone()
+                            }
+                        }
+                    } else {
+                        rpc_descriptor.request_message.clone()
+                    };
+
+                    let id = SomeIpDescriptorId::new_method_id(
+                        rpc_mapping.someip_service.service_id,
+                        rpc_mapping.someip_service.version.major as u8,
+                        rpc_info.someip_method_id,
+                        RpcMode::Request,
+                    );
+
+                    match SomeIpMetadataBuilder::build_rpc_metadata_from_annotations(
+                        rpc_descriptor.request_message.as_ref(),
+                        annotated_descriptor.as_ref(),
+                        config_provider,
+                        broker_fqin,
+                    )
+                    .await
+                    {
+                        Ok(metadata) => {
+                            descriptor_store.someip_rpc_metadata.insert(id, metadata);
+                        }
+                        Err(e) => {
+                            log::error!(
+                                "Unable to build v2 rpc request metadata for method {id:?}: {e:#?}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
     }
 
     async fn process_sdv_service_units(
@@ -481,6 +746,9 @@ mod tests {
     use crate::agent::protocol_mapping::BrokerServiceUnit;
     use crate::agent::protocol_mapping::GroupEventMapping;
     use crate::agent::protocol_mapping::RpcMethodMappingInfo;
+    use crate::agent::protocol_mapping::SdvIdentifier;
+    use crate::agent::protocol_mapping::SdvTopicMappingInfo;
+    use crate::agent::protocol_mapping::SomeIpEvent;
     use crate::agent::protocol_mapping::SomeIpEventMappingInfo;
     use crate::agent::protocol_mapping::SomeIpServiceInstanceInfo;
     use crate::agent::protocol_mapping::SomeIpServiceInstanceMapping;
@@ -1136,6 +1404,93 @@ mod tests {
         assert!(descriptor_store.someip_rpc_metadata.contains_key(&id));
         let metadata = descriptor_store.get_rpc_metadata(&id).unwrap();
         assert_eq!(metadata.get_translation_metadata().fields.len(), 3);
+    }
+
+    #[tokio::test]
+    async fn test_create_descriptor_store_v2_protocol_mapping() {
+        let unit_type = UnitType::builder()
+            .set_sdv_package_name("test.package")
+            .set_service_bundle_name("TestBundle")
+            .set_unit_type_name("TestUnitTypeName")
+            .build()
+            .expect("Unit Type should be created");
+
+        let service_instance_info = SomeIpService {
+            service_id: 500,
+            instance_id: 1,
+            version: SomeIpServiceVersion { major: 1, minor: 0 },
+        };
+
+        let broker_service_unit = BrokerServiceUnit {
+            service_unit_name: "test_service_unit".to_string(),
+            pub_metadata: None,
+            unit_type: unit_type.clone(),
+            message_mapping: None,
+        };
+
+        let v2_service_instance = SomeIpServiceInstanceMapping {
+            someip_service_instance_info: SomeIpServiceInstanceInfo::new(
+                service_instance_info,
+                SdMinorVersionMode::ExactOrAnyMinorVersion,
+            ),
+            event_infos: vec![SomeIpEventMappingInfo {
+                event_id: 10,
+                eventgroup_id: 20,
+                event_mapping_type: SomeIpEventMappingType::SIMPLE(Box::new(broker_service_unit)),
+            }],
+            rpc_infos: vec![],
+        };
+
+        let topic_info = SdvTopicMappingInfo {
+            someip_event: Some(SomeIpEvent::new(service_instance_info, 10, 20)),
+            ff_methods: Vec::new(),
+            message_mapping: None,
+            is_v2: true,
+        };
+
+        let sdv_service_unit = SdvServiceUnitMapping {
+            sdv_identifier: SdvIdentifier::SoaInfo { soa_identifier: "test/v2/topic".to_string() },
+            unit_type: unit_type.clone(),
+            service_unit_interface: SdvServiceUnitInterface::TOPIC(topic_info),
+        };
+
+        let v2_protocol_mapping = ProtocolMapping {
+            someip_service_instances: vec![v2_service_instance],
+            sdv_service_units: vec![sdv_service_unit],
+            ..Default::default()
+        };
+
+        let message_size = 32;
+        let mut vsidl_provider = MockVsidlConfigProvider::new();
+        let publication_descriptor = PublicationDescriptor {
+            message_descriptor: SimpleTestMessage::descriptor(),
+            size_metadata: SizeMetadata { message_size, ..Default::default() },
+        };
+        vsidl_provider
+            .expect_get_publication_descriptor()
+            .returning(move |_, _| Ok(publication_descriptor.clone()));
+
+        let broker_fqin = ServiceFqin::builder()
+            .sdv_vm_name("instance1")
+            .sdv_package_name("test.package")
+            .service_bundle_name("TestBundle")
+            .service_instance_name("num1")
+            .build()
+            .unwrap();
+
+        let descriptor_store = SomeIpDescriptorStore::create(
+            &ProtocolMapping::default(),
+            &v2_protocol_mapping,
+            &TypeMapping::default(),
+            &vsidl_provider,
+            &broker_fqin,
+        )
+        .await;
+
+        let id = SomeIpDescriptorId::new_event_id(500, 1, 10);
+        let metadata = descriptor_store.get_metadata(&id);
+        assert!(metadata.is_some());
+        assert_eq!(metadata.unwrap().sdv_publication_size(), message_size as usize);
     }
 
     fn get_simple_test_message_someip_def() -> SomeIpStructTypeDefinition {
