@@ -13,5 +13,8 @@
 // limitations under the License.
 
 mod broker_config;
+pub(crate) mod someip_config_loader;
 
 pub(crate) use broker_config::BrokerConfig;
+pub(crate) use someip_config_loader::SomeIpTranslationDefaults;
+pub(crate) use someip_config_loader::load_someip_defaults_from_sbr;

@@ -442,6 +442,7 @@ pub mod tests {
         SomeIpEventMappingInfo, SomeIpEventMappingType, SomeIpServiceInstanceInfo,
         SomeIpServiceInstanceMapping, SomeIpTypeMapping,
     };
+    use crate::config::SomeIpTranslationDefaults;
     use crate::translator::RpcMode;
     use crate::translator::SomeIpDescriptorId;
     use crate::translator::{BrokerTranslator, IBrokerTranslator, TranslationMode};
@@ -577,6 +578,7 @@ pub mod tests {
             &type_mapping,
             &config_provider,
             &service_fqin,
+            &SomeIpTranslationDefaults::default(),
         )
         .await;
 
@@ -676,6 +678,7 @@ pub mod tests {
             &type_mapping,
             &config_provider,
             &service_fqin,
+            &SomeIpTranslationDefaults::default(),
         )
         .await;
 
@@ -697,7 +700,7 @@ pub mod tests {
         // Bytes message size = 3, protobuf tag = 10, field length = 1, data = 42
         let mut expected_result = vec![3, 10, 1, 42];
         expected_result.resize(size, 0);
-        assert_eq!(translation_result.get_vec(), expected_result);
+        assert_eq!(translation_result.get_data(), &expected_result);
     }
 
     fn get_array_test_message_someip_def() -> SomeIpStructTypeDefinition {
@@ -801,6 +804,7 @@ pub mod tests {
             &type_mapping,
             &config_provider,
             &broker_fqin,
+            &SomeIpTranslationDefaults::default(),
         )
         .await;
 
@@ -885,6 +889,7 @@ pub mod tests {
             &type_mapping,
             &config_provider,
             &broker_fqin,
+            &SomeIpTranslationDefaults::default(),
         )
         .await;
 
@@ -968,6 +973,7 @@ pub mod tests {
             &type_mapping,
             &config_provider,
             &broker_fqin,
+            &SomeIpTranslationDefaults::default(),
         )
         .await;
 
@@ -1134,6 +1140,7 @@ pub mod tests {
             &TypeMapping::default(),
             &config_provider,
             &broker_fqin,
+            &SomeIpTranslationDefaults::default(),
         )
         .await;
 
@@ -1250,6 +1257,7 @@ pub mod tests {
             &type_mapping,
             &config_provider,
             &broker_fqin,
+            &SomeIpTranslationDefaults::default(),
         )
         .await;
 
@@ -1376,6 +1384,7 @@ pub mod tests {
             &TypeMapping::default(),
             &config_provider,
             &service_fqin,
+            &SomeIpTranslationDefaults::default(),
         )
         .await;
 
@@ -1506,6 +1515,7 @@ pub mod tests {
             &type_mapping,
             &config_provider,
             &service_fqin,
+            &SomeIpTranslationDefaults::default(),
         )
         .await;
 
@@ -1621,6 +1631,7 @@ pub mod tests {
             &type_mapping,
             &config_provider,
             &service_fqin,
+            &SomeIpTranslationDefaults::default(),
         )
         .await;
 

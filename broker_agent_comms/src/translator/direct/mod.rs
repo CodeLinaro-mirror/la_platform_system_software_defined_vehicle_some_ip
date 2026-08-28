@@ -20,6 +20,11 @@ pub(crate) use incoming::ProtoFormatData;
 pub(crate) use incoming::group_metadata;
 pub(crate) use incoming::metadata;
 
+#[cfg(test)]
+pub(crate) use incoming::primitive_metadata;
+#[cfg(test)]
+pub(crate) use incoming::struct_metadata;
+
 use crate::translator::direct::incoming::ISomeIpReader;
 use anyhow::bail;
 use someip_config::serde_config::ffi::LenFieldSize;

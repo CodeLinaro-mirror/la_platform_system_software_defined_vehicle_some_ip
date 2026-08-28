@@ -28,6 +28,7 @@ use vsidl_v1::broker_config::LengthFieldSize;
 use vsidl_v1::type_mapping::{NumericType, exts};
 
 use crate::agent::protocol_mapping::SomeIpTypeMapping;
+use crate::config::SomeIpTranslationDefaults;
 use crate::translator::direct::incoming::primitive_metadata::PrimitiveTypeMetadata;
 use crate::translator::direct::{
     SomeIpSizeType,
@@ -108,6 +109,7 @@ impl SomeIpPublicationMetadataBuilder {
         annotated_descriptor: &MessageDescriptor,
         config_provider: &dyn VsidlConfigProvider,
         broker_fqin: &ServiceFqin,
+        defaults: &SomeIpTranslationDefaults,
     ) -> anyhow::Result<SomeIpPublicationMetadata> {
         let publication_size = publication_descriptor.size_metadata.message_size as usize;
         let translation_metadata =
@@ -115,6 +117,7 @@ impl SomeIpPublicationMetadataBuilder {
                 annotated_descriptor,
                 config_provider,
                 broker_fqin,
+                defaults,
             )
             .await?;
         Ok(SomeIpPublicationMetadata::new(translation_metadata, publication_size))
@@ -163,6 +166,7 @@ impl SomeIpMetadataBuilder {
         annotated_descriptor: Option<&MessageDescriptor>,
         config_provider: &dyn VsidlConfigProvider,
         broker_fqin: &ServiceFqin,
+        defaults: &SomeIpTranslationDefaults,
     ) -> anyhow::Result<SomeIpRpcMetadata> {
         match (message_descriptor, annotated_descriptor) {
             (Some(_), Some(annotated)) => Ok(SomeIpRpcMetadata {
@@ -170,6 +174,7 @@ impl SomeIpMetadataBuilder {
                     annotated,
                     config_provider,
                     broker_fqin,
+                    defaults,
                 )
                 .await?,
             }),
@@ -502,6 +507,7 @@ impl SomeIpMetadataBuilder {
 
     pub(crate) fn build_array_size_type_from_annotations(
         annotated_field: &FieldDescriptor,
+        default_len_field_size: LenFieldSize,
     ) -> anyhow::Result<SomeIpSizeType> {
         let field_options = &annotated_field.proto().options;
         let array_config = exts::array_config.get(field_options);
@@ -512,15 +518,16 @@ impl SomeIpMetadataBuilder {
                 let len_field = Self::map_length_field_size(Some(config.len_field_size()));
                 SomeIpSizeType::new(None, len_field)
             } else {
-                SomeIpSizeType::new(None, LenFieldSize::FourBytes)
+                SomeIpSizeType::new(None, default_len_field_size)
             }
         } else {
-            SomeIpSizeType::new(None, LenFieldSize::FourBytes)
+            SomeIpSizeType::new(None, default_len_field_size)
         }
     }
 
     pub(crate) fn build_string_size_type_from_annotations(
         annotated_field: &FieldDescriptor,
+        default_len_field_size: LenFieldSize,
     ) -> anyhow::Result<SomeIpSizeType> {
         let field_options = &annotated_field.proto().options;
         let string_config = exts::string_config.get(field_options);
@@ -531,10 +538,10 @@ impl SomeIpMetadataBuilder {
                 let len_field = Self::map_length_field_size(Some(config.len_field_size()));
                 SomeIpSizeType::new(None, len_field)
             } else {
-                SomeIpSizeType::new(None, LenFieldSize::FourBytes)
+                SomeIpSizeType::new(None, default_len_field_size)
             }
         } else {
-            SomeIpSizeType::new(None, LenFieldSize::FourBytes)
+            SomeIpSizeType::new(None, default_len_field_size)
         }
     }
 
@@ -560,6 +567,7 @@ impl SomeIpMetadataBuilder {
         annotated_field: &FieldDescriptor,
         config_provider: &dyn VsidlConfigProvider,
         broker_fqin: &ServiceFqin,
+        defaults: &SomeIpTranslationDefaults,
     ) -> anyhow::Result<FieldTypeMetadata> {
         let field_options = &annotated_field.proto().options;
         let is_repeated = annotated_field.is_repeated();
@@ -570,6 +578,7 @@ impl SomeIpMetadataBuilder {
                 annotated_field,
                 config_provider,
                 broker_fqin,
+                defaults,
             )
             .await?;
             Ok(FieldTypeMetadata::Array(array_meta))
@@ -604,11 +613,15 @@ impl SomeIpMetadataBuilder {
                 &nested_msg,
                 config_provider,
                 broker_fqin,
+                defaults,
             ))
             .await?;
             Ok(FieldTypeMetadata::Struct(nested_struct))
         } else if protobuf_field_type == Type::TYPE_STRING {
-            let string_meta = Self::build_string_type_metadata_from_annotations(annotated_field)?;
+            let string_meta = Self::build_string_type_metadata_from_annotations(
+                annotated_field,
+                defaults.string_length_field_size,
+            )?;
             Ok(FieldTypeMetadata::String(string_meta))
         } else {
             let primitive_meta =
@@ -621,6 +634,7 @@ impl SomeIpMetadataBuilder {
         annotated_descriptor: &MessageDescriptor,
         config_provider: &dyn VsidlConfigProvider,
         broker_fqin: &ServiceFqin,
+        defaults: &SomeIpTranslationDefaults,
     ) -> anyhow::Result<StructTypeMetadata> {
         let message_config = exts::message_config.get(&annotated_descriptor.proto().options);
 
@@ -629,7 +643,7 @@ impl SomeIpMetadataBuilder {
             .and_then(|config| config.len_field_size.as_ref())
             .and_then(|size| size.enum_value().ok())
             .map(|size| Self::map_length_field_size(Some(size)))
-            .unwrap_or(LenFieldSize::ZeroBytes);
+            .unwrap_or(defaults.struct_length_field_size);
 
         let mut field_descriptors: Vec<FieldDescriptor> = annotated_descriptor.fields().collect();
         field_descriptors.sort_by_key(|f| f.number());
@@ -670,6 +684,7 @@ impl SomeIpMetadataBuilder {
                 &annotated_field,
                 config_provider,
                 broker_fqin,
+                defaults,
             )
             .await
             .with_context(|| {
@@ -695,8 +710,12 @@ impl SomeIpMetadataBuilder {
         annotated_field: &FieldDescriptor,
         config_provider: &dyn VsidlConfigProvider,
         broker_fqin: &ServiceFqin,
+        defaults: &SomeIpTranslationDefaults,
     ) -> anyhow::Result<ArrayTypeMetadata> {
-        let size_type = Self::build_array_size_type_from_annotations(annotated_field)?;
+        let size_type = Self::build_array_size_type_from_annotations(
+            annotated_field,
+            defaults.array_length_field_size,
+        )?;
 
         let is_repeated = annotated_field.is_repeated();
         let protobuf_field_type = annotated_field.proto().type_();
@@ -737,13 +756,16 @@ impl SomeIpMetadataBuilder {
                     &nested_msg,
                     config_provider,
                     broker_fqin,
+                    defaults,
                 ))
                 .await?;
                 Ok(ArrayTypeMetadata::new_struct(size_type, nested_struct))
             }
             RuntimeFieldType::Repeated(RuntimeType::String) => {
-                let string_meta =
-                    Self::build_string_type_metadata_from_annotations(annotated_field)?;
+                let string_meta = Self::build_string_type_metadata_from_annotations(
+                    annotated_field,
+                    defaults.string_length_field_size,
+                )?;
                 Ok(ArrayTypeMetadata::new_string(size_type, string_meta))
             }
             RuntimeFieldType::Repeated(RuntimeType::VecU8) => {
@@ -759,13 +781,15 @@ impl SomeIpMetadataBuilder {
 
     fn build_string_type_metadata_from_annotations(
         annotated_field: &FieldDescriptor,
+        default_len_field_size: LenFieldSize,
     ) -> anyhow::Result<StringTypeMetadata> {
         let protobuf_field_type = annotated_field.proto().type_();
         if protobuf_field_type != Type::TYPE_STRING {
             bail!("Expected a string protobuf type, found {:?}", protobuf_field_type);
         }
 
-        let size_type = Self::build_string_size_type_from_annotations(annotated_field)?;
+        let size_type =
+            Self::build_string_size_type_from_annotations(annotated_field, default_len_field_size)?;
         Ok(StringTypeMetadata::new(size_type))
     }
 
@@ -1482,6 +1506,7 @@ mod tests {
             &message_desc,
             &config_provider,
             &broker_fqin,
+            &SomeIpTranslationDefaults::default(),
         )
         .await
         .unwrap();
@@ -1513,6 +1538,7 @@ mod tests {
             &message_desc,
             &config_provider,
             &broker_fqin,
+            &SomeIpTranslationDefaults::default(),
         )
         .await
         .unwrap();
@@ -1557,6 +1583,7 @@ mod tests {
             &message_desc,
             &config_provider,
             &broker_fqin,
+            &SomeIpTranslationDefaults::default(),
         )
         .await
         .unwrap();
@@ -1602,6 +1629,7 @@ mod tests {
             &message_desc,
             &config_provider,
             &broker_fqin,
+            &SomeIpTranslationDefaults::default(),
         )
         .await
         .unwrap();
@@ -1714,6 +1742,7 @@ mod tests {
             &parent_desc,
             &mock_provider,
             &broker_fqin,
+            &SomeIpTranslationDefaults::default(),
         )
         .await
         .unwrap();
@@ -1770,6 +1799,7 @@ mod tests {
             &message_desc,
             &config_provider,
             &broker_fqin,
+            &SomeIpTranslationDefaults::default(),
         )
         .await
         .unwrap();
@@ -1778,5 +1808,71 @@ mod tests {
         assert!(!metadata.fields[0].skip_translation);
         assert!(metadata.fields[1].skip_translation);
         assert!(!metadata.fields[2].skip_translation);
+    }
+
+    #[tokio::test]
+    async fn test_build_struct_from_annotations_custom_defaults() {
+        let mut msg = DescriptorProto::new();
+        msg.set_name("CustomDefaultsTest".to_string());
+
+        // Field 1: string without string_config (should use default_string_length_field_size)
+        msg.field.push(make_field("str_field", 1, Type::TYPE_STRING, Label::LABEL_OPTIONAL, None));
+        // Field 2: repeated int without array_config (should use default_array_length_field_size)
+        msg.field.push(make_field("arr_field", 2, Type::TYPE_UINT32, Label::LABEL_REPEATED, None));
+
+        let mut file = FileDescriptorProto::new();
+        file.set_name("test_custom_defaults.proto".to_string());
+        file.message_type.push(msg);
+
+        let file_desc = FileDescriptor::new_dynamic(file, &[]).unwrap();
+        let message_desc =
+            file_desc.message_by_package_relative_name("CustomDefaultsTest").unwrap();
+
+        let config_provider = MockVsidlConfigProvider::new();
+        let broker_fqin = test_broker_fqin();
+
+        let custom_defaults = SomeIpTranslationDefaults {
+            endianness: someip_config::serde_config::ffi::Endianness::LittleEndian,
+            string_encoding: StringType::UTF_16_LE,
+            string_length_field_size: LenFieldSize::TwoBytes,
+            array_length_field_size: LenFieldSize::OneByte,
+            struct_length_field_size: LenFieldSize::FourBytes,
+            default_sd_minor_version_mode:
+                someip_config::broker_params::SdMinorVersionMode::MinimumMinorVersion,
+        };
+
+        let metadata = SomeIpMetadataBuilder::build_struct_type_metadata_from_annotations(
+            &message_desc,
+            &config_provider,
+            &broker_fqin,
+            &custom_defaults,
+        )
+        .await
+        .unwrap();
+
+        // Struct without message_config should have struct_length_field_size from defaults (FourBytes)
+        assert_eq!(metadata.someip_len_field_size, LenFieldSize::FourBytes);
+
+        // String field without string_config should have string_length_field_size from defaults (TwoBytes)
+        match &metadata.fields[0].field_type {
+            FieldTypeMetadata::String(str_meta) => {
+                assert_eq!(
+                    str_meta.someip_size_type,
+                    SomeIpSizeType::VARIABLE(LenFieldSize::TwoBytes)
+                );
+            }
+            _ => panic!("Expected FieldTypeMetadata::String"),
+        }
+
+        // Array field without array_config should have array_length_field_size from defaults (OneByte)
+        match &metadata.fields[1].field_type {
+            FieldTypeMetadata::Array(arr_meta) => {
+                assert_eq!(
+                    arr_meta.someip_size_type,
+                    SomeIpSizeType::VARIABLE(LenFieldSize::OneByte)
+                );
+            }
+            _ => panic!("Expected FieldTypeMetadata::Array"),
+        }
     }
 }

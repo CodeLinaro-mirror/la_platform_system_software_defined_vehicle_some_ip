@@ -18,8 +18,10 @@ use sdv_config_provider::vsidl_provider_api::RpcMethodDescriptor;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use protobuf::reflect::MessageDescriptor;
 use sdv_comms::id::ServiceFqin;
 use sdv_config_provider::vsidl_provider_api::{PublicationDescriptor, VsidlConfigProvider};
+use vsidl_v1::type_mapping::exts;
 
 use crate::TypeMapping;
 use crate::agent::protocol_mapping::GroupEventDefinition;
@@ -33,6 +35,7 @@ use crate::agent::protocol_mapping::SomeIpEventMappingType;
 use crate::agent::protocol_mapping::SomeIpMethod;
 use crate::agent::protocol_mapping::SomeIpRpcMappingInfo;
 use crate::agent::protocol_mapping::SomeIpServiceInstanceMapping;
+use crate::config::SomeIpTranslationDefaults;
 use crate::translator::direct::group_metadata::SomeIpGroupPublicationMetadata;
 use crate::translator::direct::metadata::SomeIpMetadataBuilder;
 use crate::translator::direct::metadata::SomeIpPublicationMetadata;
@@ -96,6 +99,7 @@ impl SomeIpDescriptorStore {
         type_mapping: &TypeMapping,
         config_provider: &dyn VsidlConfigProvider,
         broker_fqin: &ServiceFqin,
+        defaults: &SomeIpTranslationDefaults,
     ) -> Self {
         let mut publication_by_unit_type = HashMap::new();
         let mut rpc_by_unit_type = HashMap::new();
@@ -126,6 +130,7 @@ impl SomeIpDescriptorStore {
             &mut rpc_by_unit_type,
             config_provider,
             broker_fqin,
+            defaults,
             &mut descriptor_store,
         )
         .await;
@@ -135,6 +140,7 @@ impl SomeIpDescriptorStore {
             &mut publication_by_unit_type,
             config_provider,
             broker_fqin,
+            defaults,
             &mut descriptor_store,
         )
         .await;
@@ -148,6 +154,7 @@ impl SomeIpDescriptorStore {
         rpc_by_unit_type: &mut HashMap<(UnitType, String), Arc<RpcMethodDescriptor>>,
         config_provider: &dyn VsidlConfigProvider,
         broker_fqin: &ServiceFqin,
+        defaults: &SomeIpTranslationDefaults,
         descriptor_store: &mut SomeIpDescriptorStore,
     ) {
         for service_instance in someip_service_instances {
@@ -214,6 +221,7 @@ impl SomeIpDescriptorStore {
                             &annotated_descriptor,
                             config_provider,
                             broker_fqin,
+                            defaults,
                         )
                         .await
                     {
@@ -223,6 +231,133 @@ impl SomeIpDescriptorStore {
                         Err(e) => {
                             log::error!(
                                 "Unable to build v2 publication metadata for event {id:?}: {e:#?}"
+                            );
+                        }
+                    }
+                } else if let SomeIpEventMappingType::GROUP(ref group_mapping) =
+                    event.event_mapping_type
+                {
+                    let mut group_parts_data = Vec::new();
+                    let mut annotated_event_descriptor: Option<MessageDescriptor> =
+                        match &group_mapping.group_event_definition {
+                            GroupEventDefinition::EventMessage(ref event_unit_type) => {
+                                match Self::fetch_descriptor(
+                                    publication_by_unit_type,
+                                    config_provider,
+                                    broker_fqin,
+                                    event_unit_type,
+                                )
+                                .await
+                                {
+                                    Ok(desc) => Some(desc.message_descriptor.clone()),
+                                    Err(e) => {
+                                        log::error!(
+                                            "Unable to fetch publication descriptor for group event unit type {event_unit_type}: {e:#?}"
+                                        );
+                                        None
+                                    }
+                                }
+                            }
+                            GroupEventDefinition::SomeIpTypeDefinition(_) => None,
+                        };
+
+                    for (broker_service_unit, _) in group_mapping.service_unit_infos.iter() {
+                        let Ok(publication_descriptor) = Self::fetch_descriptor(
+                            publication_by_unit_type,
+                            config_provider,
+                            broker_fqin,
+                            &broker_service_unit.unit_type,
+                        )
+                        .await
+                        .inspect_err(|e| {
+                            log::error!(
+                                "Unable to fetch publication descriptor for unit type {} - {e:#?}",
+                                broker_service_unit.unit_type
+                            );
+                        }) else {
+                            continue;
+                        };
+
+                        let maybe_mapped_desc = if let Some(ref mapped_unit_type) =
+                            broker_service_unit.message_mapping
+                        {
+                            match Self::fetch_descriptor(
+                                publication_by_unit_type,
+                                config_provider,
+                                broker_fqin,
+                                mapped_unit_type,
+                            )
+                            .await
+                            {
+                                Ok(mapped_desc) => {
+                                    let desc = mapped_desc.message_descriptor.clone();
+                                    if annotated_event_descriptor.is_none()
+                                        && exts::split_message.get(&desc.proto().options).is_some()
+                                    {
+                                        annotated_event_descriptor = Some(desc.clone());
+                                    }
+                                    Some(desc)
+                                }
+                                Err(e) => {
+                                    log::error!(
+                                        "Unable to fetch descriptor for {mapped_unit_type}: {e:#?}. Using default descriptor {}",
+                                        broker_service_unit.unit_type
+                                    );
+                                    None
+                                }
+                            }
+                        } else {
+                            None
+                        };
+
+                        if annotated_event_descriptor.is_none()
+                            && exts::split_message
+                                .get(&publication_descriptor.message_descriptor.proto().options)
+                                .is_some()
+                        {
+                            annotated_event_descriptor =
+                                Some(publication_descriptor.message_descriptor.clone());
+                        }
+
+                        group_parts_data.push((publication_descriptor, maybe_mapped_desc));
+                    }
+
+                    let group_parts_descriptors: Vec<(
+                        &PublicationDescriptor,
+                        Option<&MessageDescriptor>,
+                    )> = group_parts_data.iter().map(|(pd, md)| (&**pd, md.as_ref())).collect();
+
+                    let id = SomeIpDescriptorId::new_event_id(
+                        someip_service.service_id,
+                        someip_service.version.major as u8,
+                        event.event_id,
+                    );
+
+                    let Some(annotated_desc) = annotated_event_descriptor else {
+                        log::error!(
+                            "No split_message annotation found for SOME/IP group event {id:?}"
+                        );
+                        continue;
+                    };
+
+                    match SomeIpGroupPublicationMetadata::builder()
+                        .build_group_publication_metadata_from_annotations(
+                            &annotated_desc,
+                            &group_parts_descriptors,
+                            config_provider,
+                            broker_fqin,
+                            defaults,
+                        )
+                        .await
+                    {
+                        Ok(group_publication_metadata) => {
+                            descriptor_store
+                                .someip_group_metadata
+                                .insert(id, group_publication_metadata);
+                        }
+                        Err(e) => {
+                            log::error!(
+                                "Unable to build v2 group publication metadata for event {id:?}: {e:#?}"
                             );
                         }
                     }
@@ -286,6 +421,7 @@ impl SomeIpDescriptorStore {
                         annotated_descriptor.as_ref(),
                         config_provider,
                         broker_fqin,
+                        defaults,
                     )
                     .await
                     {
@@ -308,6 +444,7 @@ impl SomeIpDescriptorStore {
         publication_by_unit_type: &mut HashMap<UnitType, Arc<PublicationDescriptor>>,
         config_provider: &dyn VsidlConfigProvider,
         broker_fqin: &ServiceFqin,
+        defaults: &SomeIpTranslationDefaults,
         descriptor_store: &mut SomeIpDescriptorStore,
     ) {
         for service_unit in sdv_service_units.iter() {
@@ -369,6 +506,7 @@ impl SomeIpDescriptorStore {
                         annotated_descriptor.as_ref(),
                         config_provider,
                         broker_fqin,
+                        defaults,
                     )
                     .await
                     {
@@ -908,6 +1046,7 @@ mod tests {
             &TypeMapping::default(),
             &vsidl_provider,
             &broker_fqin,
+            &SomeIpTranslationDefaults::default(),
         )
         .await;
 
@@ -967,6 +1106,7 @@ mod tests {
             &type_mapping,
             &vsidl_provider,
             &broker_fqin,
+            &SomeIpTranslationDefaults::default(),
         )
         .await;
 
@@ -1034,6 +1174,7 @@ mod tests {
             &type_mapping,
             &vsidl_provider,
             &broker_fqin,
+            &SomeIpTranslationDefaults::default(),
         )
         .await;
 
@@ -1144,6 +1285,7 @@ mod tests {
             &TypeMapping::default(),
             &vsidl_provider,
             &broker_fqin,
+            &SomeIpTranslationDefaults::default(),
         )
         .await;
 
@@ -1204,6 +1346,7 @@ mod tests {
             &TypeMapping::default(),
             &vsidl_provider,
             &broker_fqin,
+            &SomeIpTranslationDefaults::default(),
         )
         .await;
 
@@ -1292,6 +1435,7 @@ mod tests {
             &type_mapping,
             &config_provider,
             &broker_fqin,
+            &SomeIpTranslationDefaults::default(),
         )
         .await;
 
@@ -1390,6 +1534,7 @@ mod tests {
             &type_mapping,
             &config_provider,
             &broker_fqin,
+            &SomeIpTranslationDefaults::default(),
         )
         .await;
 
@@ -1484,6 +1629,7 @@ mod tests {
             &TypeMapping::default(),
             &vsidl_provider,
             &broker_fqin,
+            &SomeIpTranslationDefaults::default(),
         )
         .await;
 
@@ -1491,6 +1637,248 @@ mod tests {
         let metadata = descriptor_store.get_metadata(&id);
         assert!(metadata.is_some());
         assert_eq!(metadata.unwrap().sdv_publication_size(), message_size as usize);
+    }
+
+    #[tokio::test]
+    async fn test_create_descriptor_store_v2_group_event() {
+        use crate::translator::direct::group_metadata::FieldTypeGroupMetadata;
+        use crate::translator::direct::primitive_metadata::PrimitiveTypeMetadata;
+        use crate::translator::direct::struct_metadata::FieldTypeMetadata;
+        use protobuf::Message;
+        use protobuf::descriptor::{
+            DescriptorProto, FieldDescriptorProto, FileDescriptorProto,
+            field_descriptor_proto::{Label, Type},
+        };
+        use protobuf::reflect::FileDescriptor;
+        use someip_config::serde_config::ffi::LenFieldSize;
+        use someip_serde_reflect::SomeIpPrimitiveTypeDefinition;
+        use vsidl_v1::type_mapping::SplitMessage;
+        use vsidl_v1::type_mapping::split_message::MessageMapping;
+        use vsidl_v1::type_mapping::split_message::message_mapping::FieldMapping;
+
+        let make_field = |name: &str, number: i32, type_: Type| {
+            let mut field = FieldDescriptorProto::new();
+            field.set_name(name.to_string());
+            field.set_number(number);
+            field.set_type(type_);
+            field.set_label(Label::LABEL_OPTIONAL);
+            field
+        };
+
+        let mut group_event_msg = DescriptorProto::new();
+        group_event_msg.set_name("GroupEvent".to_string());
+        group_event_msg.field.push(make_field("speed", 1, Type::TYPE_UINT32));
+        group_event_msg.field.push(make_field("status", 2, Type::TYPE_UINT32));
+
+        let mut split_message = SplitMessage::new();
+        let mut part1_mapping = MessageMapping::new();
+        part1_mapping.message_name = "test.package.Part1".to_string();
+        let mut f1 = FieldMapping::new();
+        f1.field_number = 1;
+        f1.target_field_number = 1;
+        part1_mapping.fields.push(f1);
+
+        let mut part2_mapping = MessageMapping::new();
+        part2_mapping.message_name = "test.package.Part2".to_string();
+        let mut f2 = FieldMapping::new();
+        f2.field_number = 2;
+        f2.target_field_number = 1;
+        part2_mapping.fields.push(f2);
+
+        split_message.messages.push(part1_mapping);
+        split_message.messages.push(part2_mapping);
+
+        const SPLIT_MESSAGE_OPTION_NUM: u32 = 50301;
+
+        group_event_msg.options.mut_or_insert_default().mut_unknown_fields().add_length_delimited(
+            SPLIT_MESSAGE_OPTION_NUM,
+            split_message.write_to_bytes().unwrap(),
+        );
+
+        let mut part1_msg = DescriptorProto::new();
+        part1_msg.set_name("Part1".to_string());
+        part1_msg.field.push(make_field("speed", 1, Type::TYPE_UINT32));
+
+        let mut part2_msg = DescriptorProto::new();
+        part2_msg.set_name("Part2".to_string());
+        part2_msg.field.push(make_field("status", 1, Type::TYPE_UINT32));
+
+        let mut file_proto = FileDescriptorProto::new();
+        file_proto.set_name("test_group.proto".to_string());
+        file_proto.set_package("test.package".to_string());
+        file_proto.message_type.push(group_event_msg);
+        file_proto.message_type.push(part1_msg);
+        file_proto.message_type.push(part2_msg);
+
+        let file_desc = FileDescriptor::new_dynamic(file_proto, &[]).unwrap();
+        let group_event_desc = file_desc.message_by_package_relative_name("GroupEvent").unwrap();
+        let part1_desc = file_desc.message_by_package_relative_name("Part1").unwrap();
+        let part2_desc = file_desc.message_by_package_relative_name("Part2").unwrap();
+
+        let unit_type1 = UnitType::builder()
+            .set_sdv_package_name("test.package")
+            .set_unit_type_name("Part1")
+            .build()
+            .unwrap();
+
+        let unit_type2 = UnitType::builder()
+            .set_sdv_package_name("test.package")
+            .set_unit_type_name("Part2")
+            .build()
+            .unwrap();
+
+        let group_event_unit_type = UnitType::builder()
+            .set_sdv_package_name("test.package")
+            .set_unit_type_name("GroupEvent")
+            .build()
+            .unwrap();
+
+        let service_instance_info = SomeIpService {
+            service_id: 500,
+            instance_id: 1,
+            version: SomeIpServiceVersion { major: 1, minor: 0 },
+        };
+
+        let broker_service_unit1 = BrokerServiceUnit {
+            service_unit_name: "part1".to_string(),
+            pub_metadata: None,
+            unit_type: unit_type1.clone(),
+            message_mapping: None,
+        };
+
+        let broker_service_unit2 = BrokerServiceUnit {
+            service_unit_name: "part2".to_string(),
+            pub_metadata: None,
+            unit_type: unit_type2.clone(),
+            message_mapping: None,
+        };
+
+        let v2_service_instance = SomeIpServiceInstanceMapping {
+            someip_service_instance_info: SomeIpServiceInstanceInfo::new(
+                service_instance_info,
+                SdMinorVersionMode::ExactOrAnyMinorVersion,
+            ),
+            event_infos: vec![SomeIpEventMappingInfo {
+                event_id: 10,
+                eventgroup_id: 20,
+                event_mapping_type: SomeIpEventMappingType::GROUP(Box::new(GroupEventMapping {
+                    group_event_definition: GroupEventDefinition::EventMessage(
+                        group_event_unit_type.clone(),
+                    ),
+                    service_unit_infos: vec![
+                        (broker_service_unit1, HashMap::new()),
+                        (broker_service_unit2, HashMap::new()),
+                    ],
+                })),
+            }],
+            rpc_infos: vec![],
+        };
+
+        let v2_protocol_mapping = ProtocolMapping {
+            someip_service_instances: vec![v2_service_instance],
+            ..Default::default()
+        };
+
+        let mut vsidl_provider = MockVsidlConfigProvider::new();
+        let pub_desc_group = PublicationDescriptor {
+            message_descriptor: group_event_desc,
+            size_metadata: SizeMetadata { message_size: 64, ..Default::default() },
+        };
+        let pub_desc_part1 = PublicationDescriptor {
+            message_descriptor: part1_desc,
+            size_metadata: SizeMetadata { message_size: 16, ..Default::default() },
+        };
+        let pub_desc_part2 = PublicationDescriptor {
+            message_descriptor: part2_desc,
+            size_metadata: SizeMetadata { message_size: 16, ..Default::default() },
+        };
+
+        let pd_group = pub_desc_group.clone();
+        let pd_p1 = pub_desc_part1.clone();
+        let pd_p2 = pub_desc_part2.clone();
+        vsidl_provider.expect_get_publication_descriptor().returning(move |_, unit_type| {
+            if unit_type == &group_event_unit_type {
+                Ok(pd_group.clone())
+            } else if unit_type == &unit_type1 {
+                Ok(pd_p1.clone())
+            } else if unit_type == &unit_type2 {
+                Ok(pd_p2.clone())
+            } else {
+                panic!("Unexpected unit type: {:?}", unit_type);
+            }
+        });
+
+        let broker_fqin = ServiceFqin::builder()
+            .sdv_vm_name("instance1")
+            .sdv_package_name("test.package")
+            .service_bundle_name("TestBundle")
+            .service_instance_name("num1")
+            .build()
+            .unwrap();
+
+        let descriptor_store = SomeIpDescriptorStore::create(
+            &ProtocolMapping::default(),
+            &v2_protocol_mapping,
+            &TypeMapping::default(),
+            &vsidl_provider,
+            &broker_fqin,
+            &SomeIpTranslationDefaults::default(),
+        )
+        .await;
+
+        assert_eq!(descriptor_store.someip_group_metadata.len(), 1);
+
+        let id = SomeIpDescriptorId::new_event_id(500, 1, 10);
+        let group_metadata = descriptor_store.get_group_metadata(&id);
+        assert!(group_metadata.is_some());
+        let meta = group_metadata.unwrap();
+
+        let group_event_meta = meta.get_group_event_metadata();
+        assert_eq!(group_event_meta.someip_len_field_size, LenFieldSize::ZeroBytes);
+        assert_eq!(group_event_meta.fields.len(), 2);
+        assert_eq!(
+            group_event_meta.fields[0],
+            FieldTypeGroupMetadata::Primitive(SomeIpPrimitiveTypeDefinition::U32)
+        );
+        assert_eq!(
+            group_event_meta.fields[1],
+            FieldTypeGroupMetadata::Primitive(SomeIpPrimitiveTypeDefinition::U32)
+        );
+
+        let parts = meta.get_group_parts_metadata();
+        assert_eq!(parts.len(), 2);
+
+        // Part 1: maps speed (index 0 in GroupEvent) to field_number 1 in Part1
+        assert_eq!(parts[0].get_fields(), &[0]);
+        assert_eq!(parts[0].get_metadata().sdv_publication_size(), 16);
+        let part1_trans = parts[0].get_metadata().translation_metadata();
+        assert_eq!(part1_trans.someip_len_field_size, LenFieldSize::ZeroBytes);
+        assert_eq!(part1_trans.fields.len(), 1);
+        assert_eq!(part1_trans.fields[0].protobuf_field_number, 1);
+        assert!(!part1_trans.fields[0].skip_translation);
+        assert_eq!(
+            part1_trans.fields[0].field_type,
+            FieldTypeMetadata::Primitive(
+                PrimitiveTypeMetadata::new(SomeIpPrimitiveTypeDefinition::U32, Type::TYPE_UINT32)
+                    .expect("PrimitiveTypeMetadata should be created")
+            )
+        );
+
+        // Part 2: maps status (index 1 in GroupEvent) to field_number 1 in Part2
+        assert_eq!(parts[1].get_fields(), &[1]);
+        assert_eq!(parts[1].get_metadata().sdv_publication_size(), 16);
+        let part2_trans = parts[1].get_metadata().translation_metadata();
+        assert_eq!(part2_trans.someip_len_field_size, LenFieldSize::ZeroBytes);
+        assert_eq!(part2_trans.fields.len(), 1);
+        assert_eq!(part2_trans.fields[0].protobuf_field_number, 1);
+        assert!(!part2_trans.fields[0].skip_translation);
+        assert_eq!(
+            part2_trans.fields[0].field_type,
+            FieldTypeMetadata::Primitive(
+                PrimitiveTypeMetadata::new(SomeIpPrimitiveTypeDefinition::U32, Type::TYPE_UINT32)
+                    .expect("PrimitiveTypeMetadata should be created")
+            )
+        );
     }
 
     fn get_simple_test_message_someip_def() -> SomeIpStructTypeDefinition {
